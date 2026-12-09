@@ -1,0 +1,122 @@
+{
+  "tiers": {
+    "fast": {
+      "rank": 1,
+      "summary": "Fast, low-cost model for code search, mapping call paths, rendering HTML briefs, running QA commands, and post-mortems."
+    },
+    "balanced": {
+      "rank": 2,
+      "summary": "Balanced workhorse model for standard architecture, step-by-step brownfield coding, and medium-level critique."
+    },
+    "strong": {
+      "rank": 3,
+      "summary": "High-reasoning model for high-risk architecture, full code reviews, and complex implementation."
+    },
+    "max": {
+      "rank": 4,
+      "summary": "Maximum effort tier reserved for items that failed review/tests twice or high-stakes debugging."
+    }
+  },
+  "roles": {
+    "analyst": {
+      "default": "fast",
+      "high": "balanced"
+    },
+    "researcher": {
+      "default": "fast",
+      "light": "fast",
+      "medium": "fast",
+      "high": "fast"
+    },
+    "html_brief": {
+      "default": "fast",
+      "light": "fast",
+      "medium": "fast",
+      "high": "fast"
+    },
+    "architect": {
+      "default": "balanced",
+      "light": "balanced",
+      "medium": "balanced",
+      "high": "strong"
+    },
+    "critic": {
+      "default": "balanced",
+      "light": "skip",
+      "medium": "balanced",
+      "high": "strong"
+    },
+    "developer": {
+      "default": "balanced",
+      "light": "balanced",
+      "medium": "balanced",
+      "high": "strong",
+      "retry2": "max"
+    },
+    "reviewer": {
+      "default": "strong",
+      "light": "balanced",
+      "medium": "strong",
+      "high": "strong"
+    },
+    "qa": {
+      "default": "fast",
+      "light": "fast",
+      "medium": "fast",
+      "high": "balanced"
+    },
+    "postmortem": {
+      "default": "fast",
+      "light": "fast",
+      "medium": "fast",
+      "high": "fast"
+    }
+  },
+  "providers": {
+    "antigravity": {
+      "fast": {
+        "subagentModel": "flash",
+        "htmlBriefModel": "flash_lite",
+        "effort": "low",
+        "hint": "Gemini Flash (Hydrogen Low / Flash)"
+      },
+      "balanced": {
+        "subagentModel": "inherit",
+        "effort": "medium",
+        "hint": "Hydrogen High / Neon Medium (session inherit)"
+      },
+      "strong": {
+        "subagentModel": "pro",
+        "effort": "high",
+        "hint": "Neon High (pro)"
+      },
+      "max": {
+        "subagentModel": "pro",
+        "effort": "xhigh",
+        "hint": "Neon High / Max (pro)"
+      }
+    },
+    "claude-code": {
+      "fast": {
+        "model": "haiku",
+        "effort": "medium",
+        "hint": "Claude Haiku (medium)"
+      },
+      "balanced": {
+        "model": "sonnet",
+        "effort": "high",
+        "hint": "Claude Sonnet (high)"
+      },
+      "strong": {
+        "model": "opus",
+        "effort": "high",
+        "hint": "Claude Opus (high)"
+      },
+      "max": {
+        "model": "opus",
+        "effort": "xhigh",
+        "hint": "Claude Opus (xhigh)"
+      }
+    }
+  }
+}

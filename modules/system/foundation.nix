@@ -29,7 +29,7 @@ in
     nix.enable = false;
     nixpkgs = {
       hostPlatform = lib.mkDefault cfg.platform;
-      config.allowUnfreePredicate = pkg: lib.getName pkg == "ngrok";
+      config.allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) [ "ngrok" "obsidian" ];
     };
 
     # Keep macOS' existing zsh startup files. nix-darwin enables its zsh module
