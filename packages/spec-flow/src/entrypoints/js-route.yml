@@ -1,0 +1,9 @@
+# HTTP routes in plain JavaScript: Express, Hono, Fastify, Koa router, Elysia.
+#   router.get('/learners/:id', handler)
+id: js-route
+language: javascript
+rule:
+  pattern: $APP.$METHOD($PATH, $$$)
+constraints:
+  METHOD: { regex: '^(get|post|put|patch|delete|all|head|options)$' }
+  PATH: { regex: '^["''`]/' }

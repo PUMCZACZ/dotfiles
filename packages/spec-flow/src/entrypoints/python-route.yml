@@ -1,0 +1,19 @@
+# HTTP routes declared with decorators: Litestar, FastAPI, Flask, Quart, Starlette.
+#   @get("/health")   @app.post("/items")   @router.route("/x", methods=[...])
+id: python-route
+language: python
+rule:
+  kind: decorated_definition
+  all:
+    - has:
+        kind: decorator
+        has:
+          kind: call
+          pattern: $DEC($PATH $$$)
+    - has:
+        field: definition
+        kind: function_definition
+        has: { field: name, pattern: $NAME }
+constraints:
+  DEC: { regex: '^([A-Za-z_][A-Za-z0-9_]*\.)?(get|post|put|patch|delete|head|options|route|websocket|api_route)$' }
+  PATH: { regex: '^[rbuf]?["'']/' }

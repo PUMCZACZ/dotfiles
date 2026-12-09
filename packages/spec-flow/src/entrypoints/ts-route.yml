@@ -1,0 +1,9 @@
+# HTTP routes registered as method calls: Express, Hono, Fastify, Koa router, Elysia.
+#   router.get('/learners/:id', handler)
+id: ts-route
+language: typescript
+rule:
+  pattern: $APP.$METHOD($PATH, $$$)
+constraints:
+  METHOD: { regex: '^(get|post|put|patch|delete|all|head|options)$' }
+  PATH: { regex: '^["''`]/' }

@@ -1,0 +1,11 @@
+# SwiftUI screens: a View named *Screen, *Root or *Page is a place a user can be.
+#   struct SettingsScreen: View { ... }
+id: swiftui-screen
+language: swift
+rule:
+  kind: class_declaration
+  all:
+    - has: { field: name, pattern: $NAME }
+    - has: { kind: inheritance_specifier, regex: '^View$' }
+constraints:
+  NAME: { regex: '(Screen|Root|Page)$' }

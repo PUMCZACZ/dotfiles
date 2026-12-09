@@ -35,11 +35,17 @@
           throw "Set DOTFILES_USER and DOTFILES_HOME and evaluate with --impure"
         else
           true;
-      pkgs = import nixpkgs { inherit system; };
+      pkgs = import nixpkgs {
+        inherit system;
+        config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "obsidian";
+      };
       agentPackages = import ./packages/agents { inherit pkgs; };
     in
     {
-      packages.${system} = agentPackages;
+      packages.${system} = agentPackages // {
+        spec-flow = import ./packages/spec-flow { inherit pkgs; };
+        spec-flow-obsidian = import ./packages/spec-flow/obsidian.nix { inherit pkgs; };
+      };
 
       darwinConfigurations.macos = assert identityReady; nix-darwin.lib.darwinSystem {
         inherit system;
@@ -58,6 +64,7 @@
               ./modules/home/terminal.nix
               ./modules/home/editor.nix
               ./modules/home/agents.nix
+              ./modules/home/spec-flow.nix
             ];
           }
         ];

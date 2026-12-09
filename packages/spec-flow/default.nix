@@ -1,0 +1,70 @@
+{ pkgs }:
+pkgs.stdenvNoCC.mkDerivation {
+  pname = "spec-flow";
+  version = "2.0.0-local";
+
+  src = ./src;
+
+  nativeCheckInputs = [
+    pkgs.zsh
+    pkgs.git
+    pkgs.python3
+    pkgs.ast-grep
+  ];
+  doCheck = true;
+  checkPhase = ''
+    runHook preCheck
+    chmod +x scripts/*.sh scripts/*.py
+    export SPEC_FLOW_REQUIRE_AST_GREP=1
+    bash scripts/flow.test.sh
+    zsh scripts/flow.test.sh
+    runHook postCheck
+  '';
+
+  installPhase = ''
+    runHook preInstall
+    root="$out/share/spec-flow"
+    mkdir -p "$root/skill/scripts" "$root/skill/references" "$root/commands"
+    cp SKILL.md INSTALL.md DESCRIPTION.md "$root/skill/"
+    cp scripts/*.sh scripts/*.py "$root/skill/scripts/"
+    chmod +x "$root/skill/scripts/"*.sh "$root/skill/scripts/"*.py
+    cp references/* "$root/skill/references/"
+    cp -r entrypoints "$root/skill/"
+    substituteInPlace "$root/skill/scripts/rules.py" \
+      --replace-fail 'AST_GREP = "ast-grep"' 'AST_GREP = "${pkgs.ast-grep}/bin/ast-grep"'
+    cp commands/*.md "$root/commands/"
+    for command in "$root"/commands/*.md; do
+      name=$(basename "$command" .md)
+      mkdir -p "$root/skills/$name"
+      awk -v name="$name" 'NR == 1 { print; print "name: " name; next } { print }' "$command" > "$root/skills/$name/SKILL.md"
+      printf '\nBefore executing, read ~/.agents/skills/spec-flow/SKILL.md in full and follow its references.\n' >> "$root/skills/$name/SKILL.md"
+    done
+    runHook postInstall
+  '';
+
+  doInstallCheck = true;
+  installCheckPhase = ''
+    root="$out/share/spec-flow"
+    test "$(find "$root/skills" -name SKILL.md | wc -l)" -eq 11
+    python3 -m json.tool "$root/skill/references/models.json" >/dev/null
+    test -x "$root/skill/scripts/render_brief.py"
+    test -x "$root/skill/scripts/resolve_model.py"
+    test -x "$root/skill/scripts/rules.py"
+    test -f "$root/skill/references/rules.md"
+    test -x "$root/skill/scripts/feature_map.py"
+    test -f "$root/skill/references/feature-map.md"
+    test "$(find "$root/skill/entrypoints" -name '*.yml' | wc -l)" -ge 4
+    grep -q '${pkgs.ast-grep}/bin/ast-grep' "$root/skill/scripts/rules.py"
+    for command in "$root"/commands/*.md; do
+      name=$(basename "$command" .md)
+      grep -qx "name: $name" "$root/skills/$name/SKILL.md"
+      grep -q '^description:' "$root/skills/$name/SKILL.md"
+      grep -q '~/.agents/skills/spec-flow/SKILL.md' "$root/skills/$name/SKILL.md"
+    done
+  '';
+
+  meta = {
+    description = "Local-first, visual, provider-agnostic Spec Flow commands and agent skills";
+    platforms = pkgs.lib.platforms.unix;
+  };
+}
