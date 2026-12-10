@@ -7,6 +7,7 @@ in
     pkgs.git
     pkgs.gh
     pkgs.ast-grep
+    agentPackages.codex
     agentPackages.pi
     agentPackages.agent-browser
     agentPackages.observationalMemory

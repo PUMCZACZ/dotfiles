@@ -12,7 +12,8 @@ editing `packages/agents/` and validating the resulting diff.
 |---|---|---|---|---|
 | Spec Kit (`specify`, opt-in flake package) | 0.12.14 | Nix; nixpkgs `spec-kit` with pinned `github/spec-kit` source and Python dependencies | `sha256-BtkI…Fu4=` | MIT |
 | agent-browser | 0.27.0 | Nix; nixpkgs `agent-browser` | `flake.lock` | Apache-2.0 |
-| Pi | 1.4.0 | Nix; `earendil-works/pi` release | `sha256-edmX…ovl0=` | MIT |
+| Codex | 0.167.0 | Nix; `openai/codex` release | `sha256-SyKi…X+k=` | Apache-2.0 |
+| Pi | 1.5.2 | Nix; `earendil-works/pi` release | `sha256-VrXh…b3Zs=` | MIT |
 | Firstmate | `7da4c3621370534ff9689843d2b77f34158057fb` | Nix; `kunchenguid/firstmate` | `sha256-aLQI…ipY=` | MIT |
 | Herdr | 0.9.5 | Nix; `herdrdev/herdr` release | `sha256-+3fC…p+I=` | Apache-2.0 |
 | Treehouse | 3.1.6 | Nix; `kunchenguid/treehouse` release | `sha256-CUri…JY8=` | MIT |
