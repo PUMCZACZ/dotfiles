@@ -61,6 +61,7 @@ init_repo() {
     "buildMode": "step-by-step",
     "executionMode": "session",
     "autoOpenBrief": true,
+    "briefPush": "none",
     "autoCommit": false,
     "autoPush": false
   },
@@ -751,20 +752,43 @@ snap() {
   printf '%s\n' "$tree_sha"
 }
 
-render_brief() { # $1 = optional brief.json path (defaults to $TDIR/brief.json)
-  local in_json="${1:-$TDIR/brief.json}" out_html auto_open
+render_brief() { # $1 = optional brief.json path (defaults to $TDIR/brief.json); lint warnings go to stderr
+  local in_json="${1:-$TDIR/brief.json}" out_html
   [ -f "$in_json" ] || { echo "render_brief: missing $in_json" >&2; return 1; }
   out_html="$(dirname "$in_json")/brief.html"
-  python3 "$SKILL_DIR/scripts/render_brief.py" "$in_json" "$out_html" >/dev/null || return 1
-  auto_open=$(cfg_get "defaults.autoOpenBrief" "true")
-  if [ "$auto_open" = "true" ] && [ "${SPEC_NO_OPEN:-0}" != "1" ]; then
-    if command -v open >/dev/null 2>&1; then
-      open "$out_html" >/dev/null 2>&1 || true
-    elif command -v xdg-open >/dev/null 2>&1; then
-      xdg-open "$out_html" >/dev/null 2>&1 || true
-    fi
-  fi
+  python3 "$SKILL_DIR/scripts/render_brief.py" --template-dir "$SPEC_DIR/brief" \
+    "$in_json" "$out_html" >/dev/null || return 1
   echo "$out_html"
+}
+
+# Serve $TDIR/brief.html on 127.0.0.1 and block until the owner clicks "Wyślij do agenta".
+# Prints the answers (Markdown) and ANSWERS_FILE=... on stdout, the URL as BRIEF_URL=... on stderr.
+# Run it so that its exit wakes the agent (Claude Code: run_in_background). Options pass through:
+#   --push auto|rex|tmux   also type a pointer into the agent's terminal pane (agents without wake-up)
+#   --timeout S            give up after S seconds (default 4h, exit 2), --agent NAME label, --port N
+brief_wait() {
+  local open_flag="" push
+  [ -n "${TDIR:-}" ] || { echo "brief_wait: run resolve_spec first" >&2; return 1; }
+  [ -f "$TDIR/brief.html" ] || render_brief >/dev/null || return 1
+  if [ "$(cfg_get "defaults.autoOpenBrief" "true")" = "true" ] && [ "${SPEC_NO_OPEN:-0}" != "1" ]; then
+    open_flag="--open"
+  fi
+  push=$(cfg_get "defaults.briefPush" "none")
+  python3 "$SKILL_DIR/scripts/brief_server.py" --dir "$TDIR" --id "$ID" --push "$push" \
+    ${open_flag:+"$open_flag"} "$@"
+}
+
+brief_answers() { # [--consume] prints pending owner answers from brief.html, fails when there are none;
+  # --consume (after recording them) archives answers.md as answers.applied.md
+  [ -f "$TDIR/answers.md" ] || return 1
+  if [ -f "$TDIR/brief.html" ] && [ "$TDIR/brief.html" -nt "$TDIR/answers.md" ]; then
+    return 1 # answers belong to an older brief
+  fi
+  if [ "${1:-}" = "--consume" ]; then
+    mv -f "$TDIR/answers.md" "$TDIR/answers.applied.md"
+    return 0
+  fi
+  cat "$TDIR/answers.md"
 }
 
 # --- local board --------------------------------------------------------------

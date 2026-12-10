@@ -11,7 +11,7 @@ Model tier: `resolve_model architect auto "$LEVEL" env` (`balanced` at `light`/`
 ## Session
 1. Source `flow.sh`, run `resolve_spec "$1"`, `open_note architect hard "Architect — how"`, `bump architect doing "architect started"`.
 2. Follow the **Brief** below.
-3. After generating `brief.html` with open decisions: `bump architect blocked "waiting on owner decisions in brief.html"`.
+3. After generating `brief.html` with open decisions: block and wait as in **Clarify** below.
 4. Once decisions are answered and settled: `bump developer doing "architect done: <one line>"`.
 
 ## Brief
@@ -34,10 +34,11 @@ In `notes/03-architect.md` (`## Work`):
 - Settle findings in `## Critique`.
 
 ### Clarify (Visual HTML Brief)
-1. Write `$TDIR/brief.json` following `references/decision-briefs.md` (Goal Anchor, Before/After flow, Code Shape + Steps, max 3–5 Decision Cards with concrete examples, and Default Assumptions).
-2. Run `render_brief` (from `flow.sh`) to generate `$TDIR/brief.html` and auto-open it in the browser.
-3. In chat, give a short 3-line pointer: link to `brief.html` (`file://...`), summary of how many decisions await, and tell the owner they can pick options in the browser and click **"Kopiuj odpowiedzi dla agenta"** to paste back here.
-4. When the owner replies, record their choices into `## Clarify`, `summary.md` (`## Decisions`) and the ledger (`decision_add "<question>" "<pick>" "<why>" owner <scope globs>`, or `decision_answer D-n` for an open one), use the ledger ids (`#D-n`) in the tasks (`task_add --decision`; for a task created before the answer, edit its `decisions:`/`waits:` and run `task_plan`), and update `buildMode` if they toggled it in the brief.
+1. Write `$TDIR/brief.json` following `references/decision-briefs.md` (Goal Anchor, Before/After flow, Code Shape + Steps, max 3–5 Decision Cards with concrete examples, and Default Assumptions). Explain flows with a Mermaid `flow.diagram` / `diagrams[]` instead of prose; keep every field to a line. Write only JSON, never HTML.
+2. Run `render_brief`. Fix every `brief lint:` warning it prints in `brief.json` and render again until it is clean.
+3. `bump architect blocked "waiting on owner decisions in brief.html"`, then start `brief_wait` so the answers come back into this session by themselves (`references/decision-briefs.md` §6): in Claude Code as a background Bash task (`run_in_background: true`), in Antigravity/Codex as a long-running command you wait on; terminal agents that cannot be woken use `brief_wait --push auto` detached.
+4. In chat, give a short 3-line pointer: the brief URL (`BRIEF_URL=` from stderr; the `file://` path if serving failed), how many decisions await, and that the owner picks in the browser and clicks **Wyślij do agenta** (no copy-paste needed). Then end the turn; do not poll.
+5. When the answers arrive (the finished `brief_wait`, `brief_answers`, or answers pasted in chat), record their choices into `## Clarify`, `summary.md` (`## Decisions`) and the ledger (`decision_add "<question>" "<pick>" "<why>" owner <scope globs>`, or `decision_answer D-n` for an open one), use the ledger ids (`#D-n`) in the tasks (`task_add --decision`; for a task created before the answer, edit its `decisions:`/`waits:` and run `task_plan`), update `buildMode` if they toggled it in the brief (`set_build_mode`), then run `brief_answers --consume`.
 
 ### Feedback
 Write `## Code Shape` in `spec.md`, make sure `## Plan` has the task block (`task_plan`) and add the Gate table below it, update `summary.md` (`## How`, `## Decisions`), and log `feedback written`.

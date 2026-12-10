@@ -1,6 +1,12 @@
 { pkgs }:
 let
   version = pkgs.lib.strings.fileContents ./src/VERSION;
+  # Diagrams in brief.html render offline from this copy (CDN is only the fallback).
+  # Keep the version in step with MERMAID_VERSION in scripts/render_brief.py.
+  mermaid = pkgs.fetchurl {
+    url = "https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.min.js";
+    sha256 = "0808z4r3r38d586hf1cngyda5ll5qm3r226i20889vlk9gyr6llv";
+  };
 in
 pkgs.stdenvNoCC.mkDerivation {
   pname = "spec-flow";
@@ -27,12 +33,14 @@ pkgs.stdenvNoCC.mkDerivation {
   installPhase = ''
     runHook preInstall
     root="$out/share/spec-flow"
-    mkdir -p "$root/skill/scripts" "$root/skill/references" "$root/commands"
+    mkdir -p "$root/skill/scripts" "$root/skill/references" "$root/skill/brief/vendor" "$root/commands"
     cp SKILL.md INSTALL.md DESCRIPTION.md VERSION CHANGELOG.md "$root/skill/"
     cp scripts/*.sh scripts/*.py "$root/skill/scripts/"
     chmod +x "$root/skill/scripts/"*.sh "$root/skill/scripts/"*.py
     cp references/* "$root/skill/references/"
     cp -r entrypoints "$root/skill/"
+    cp brief/index.html brief/brief.css brief/brief.js "$root/skill/brief/"
+    cp ${mermaid} "$root/skill/brief/vendor/mermaid.min.js"
     substituteInPlace "$root/skill/scripts/rules.py" \
       --replace-fail 'AST_GREP = "ast-grep"' 'AST_GREP = "${pkgs.ast-grep}/bin/ast-grep"'
     cp commands/*.md "$root/commands/"
@@ -51,6 +59,12 @@ pkgs.stdenvNoCC.mkDerivation {
     test "$(find "$root/skills" -name SKILL.md | wc -l)" -eq 11
     python3 -m json.tool "$root/skill/references/models.json" >/dev/null
     test -x "$root/skill/scripts/render_brief.py"
+    test -x "$root/skill/scripts/brief_server.py"
+    test -f "$root/skill/brief/index.html"
+    test -f "$root/skill/brief/brief.css"
+    test -f "$root/skill/brief/brief.js"
+    test -s "$root/skill/brief/vendor/mermaid.min.js"
+    grep -q 'MERMAID_VERSION = "12.4.1"' "$root/skill/scripts/render_brief.py"
     test -x "$root/skill/scripts/resolve_model.py"
     test -x "$root/skill/scripts/rules.py"
     test -f "$root/skill/references/rules.md"

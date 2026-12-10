@@ -17,7 +17,7 @@ Every unit of work is **one ticket** stored locally under `.spec-flow/` (ignored
 ## Core Principles
 
 1. **Goal Anchor (North Star) stays pinned:** Every ticket starts with a 1-screen anchor: 1-sentence purpose, observable *Done* criteria, explicit *Out of scope*. Every checkpoint and HTML brief repeats it so the original goal never drifts.
-2. **Visual HTML Brief replaces walls of questions:** Before coding starts (when decisions or architecture exist), the Architect writes `.spec-flow/tickets/<ID>-<slug>/brief.json` and runs `render_brief` to auto-open a self-contained `brief.html` showing Before → After flow, Code Shape, interactive decision cards (max 3–5), and a **Copy answers** button.
+2. **Visual HTML Brief replaces walls of questions:** Before coding starts (when decisions or architecture exist), the Architect writes `.spec-flow/tickets/<ID>-<slug>/brief.json` (short text, Mermaid diagrams, never HTML) and runs `render_brief` (template in `brief/`, lint for overlong text) and `brief_wait`, which serves `brief.html` (Before → After flow, diagrams, Code Shape, decision cards max 3–5) and returns the owner's **Wyślij do agenta** answers straight into the waiting session (`references/decision-briefs.md`).
 3. **Provider-agnostic deterministic model routing:** Every role queries `resolve_model <role>` (`references/models.json` + `.spec-flow/config.json` overrides):
    - `researcher`, `html_brief`, `qa`, `postmortem` → `fast` tier
    - `architect`, `developer` (default) → `balanced` tier (`strong` at `high`, `max` on 2nd retry)
@@ -46,7 +46,7 @@ The installed skill has a version (`VERSION`, `CHANGELOG.md` next to this file);
 | | `.spec-flow/` (git-excluded workshop) | Repository (tracked in Git) |
 |---|---|---|
 | Path | `.spec-flow/config.json`, `board.md`, `feature-map.md`, `decisions.jsonl`, `telemetry/`, `rules/<id>.md`, `tickets/<ID>-<slug>/` | `docs/ADR/` (only when an expensive-to-reverse decision exists) + source code & tests |
-| Holds | `spec.md`, `summary.md`, `tasks/T<n>-<slug>.md`, `brief.json`, `brief.html`, `notes/01..05.md`, `notes/postmortem.md` | Accepted ADRs, implementation, tests |
+| Holds | `spec.md`, `summary.md`, `tasks/T<n>-<slug>.md`, `brief.json`, `brief.html`, `answers.md`, `notes/01..05.md`, `notes/postmortem.md` | Accepted ADRs, implementation, tests |
 | Git status | Excluded via `.git/info/exclude` (never dirties repo) | Tracked cleanly; commit/push follow `config.json` (`autoCommit`, `autoPush`) |
 
 ## Levels, Rigor, and Build Modes
@@ -74,7 +74,7 @@ FLOW=$(git rev-parse --show-toplevel 2>/dev/null)/.spec-flow/skill/scripts/flow.
 . "$FLOW"
 ```
 
-Key functions (`references/shell.md`): `init_repo`, `cfg_get`, `spec_version`, `spec_version_check`, `spec_upgrade`, `resolve_model`, `open_ticket`, `resolve_spec`, `open_note`, `set_section`, `section_line`, `note_log`, `bump`, `set_level`, `set_rigor`, `set_build_mode`, `set_mode`, `reopen`, `next_actor`, `snap`, `render_brief`, `board_init`, `board_sync`, `board_show`, `rules_list`, `rules_for`, `pin_rules`, `rules_add`, `rules_lint`, `rules_migrate`, `rules_check`, `feature_map_sync`, `feature_map_check`, `decision_find`, `decision_add`, `decision_ask`, `decision_answer`, `decision_cite`, `decision_refute`, `decision_confirm`, `decision_supersede`, `decision_review`, `decision_list`, `decision_show`, `run_tests`, `test_catch`, `test_flaky`, `test_rank`, `task_add`, `task_list`, `task_ready`, `task_path`, `task_set`, `task_plan`, `task_lint`, `task_model`.
+Key functions (`references/shell.md`): `init_repo`, `cfg_get`, `spec_version`, `spec_version_check`, `spec_upgrade`, `resolve_model`, `open_ticket`, `resolve_spec`, `open_note`, `set_section`, `section_line`, `note_log`, `bump`, `set_level`, `set_rigor`, `set_build_mode`, `set_mode`, `reopen`, `next_actor`, `snap`, `render_brief`, `brief_wait`, `brief_answers`, `board_init`, `board_sync`, `board_show`, `rules_list`, `rules_for`, `pin_rules`, `rules_add`, `rules_lint`, `rules_migrate`, `rules_check`, `feature_map_sync`, `feature_map_check`, `decision_find`, `decision_add`, `decision_ask`, `decision_answer`, `decision_cite`, `decision_refute`, `decision_confirm`, `decision_supersede`, `decision_review`, `decision_list`, `decision_show`, `run_tests`, `test_catch`, `test_flaky`, `test_rank`, `task_add`, `task_list`, `task_ready`, `task_path`, `task_set`, `task_plan`, `task_lint`, `task_model`.
 
 ## Actor → Note → Command
 

@@ -33,13 +33,13 @@ Finds or opens a spec in `.spec-flow/`, resolves its active actor from files (`n
 
 3. **Detect next actor (`next_actor`):**
    - Print a 1-line header: `<ID> | spec-flow <spec_version> | level=<LEVEL> | rigor=<RIGOR> | build=<BUILD_MODE> | next=<NEXT>` plus the **Goal Anchor** summary, and repeat any version warning from `resolve_spec` to the owner.
-   - If `$SPEC` has `status: blocked` and the user's message answers the questions or checkpoint (including pasted answers from `brief.html`), record the answers into `## Clarify` / `summary.md` (`## Decisions`), log *clarify answered*, `bump $STEP doing "answered"`, and continue!
+   - If `$SPEC` has `status: blocked` and either `brief_answers` prints answers, a finished `brief_wait` task returned them, or the user's message answers the questions or checkpoint (including pasted answers from `brief.html`), record the answers into `## Clarify` / `summary.md` (`## Decisions`), run `brief_answers --consume`, log *clarify answered*, `bump $STEP doing "answered"`, and continue!
 
 4. **Execute the actor:**
    - Follow `/spec-$NEXT` using `resolve_model <role> auto "$LEVEL" env`.
    - In `subagents` mode, pass the actor's command file + paths (never chat reasoning) to a subagent on the resolved model tier.
    - At **Analyst + Researcher** (`medium`), keep discovery fast: pin the **Goal Anchor**, map real reachable call paths (`path:line`), and advance straight into **Architect** in the same run unless a blocking ambiguity stops you.
-   - At **Architect**, define **Code Shape** and write it as task files (`task_add`, `references/tasks.md`), write `brief.json`, run `render_brief` (auto-opening `brief.html`), and **STOP** for the owner to review visually and copy/reply answers.
+   - At **Architect**, define **Code Shape** and write it as task files (`task_add`, `references/tasks.md`), write `brief.json` (short text, Mermaid diagrams), run `render_brief` until it prints no lint warnings, start `brief_wait` so the owner's **Wyślij do agenta** wakes this session (`references/decision-briefs.md` §6), and **STOP**.
    - At **Developer**, take tasks from `task_ready` and follow `BUILD_MODE` (`step-by-step` default = pause after each small step with file links, 1-line responsibility per class, and test output; `autopilot` = run all steps + fresh reviewer cycle).
    - At **QA**, run real gate commands (`commands.verify`, `gatePlaces`) and record actual printed output.
    - At **Close**, run `/spec-close $ID`.

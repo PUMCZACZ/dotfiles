@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="generator" content="spec-flow render_brief">
+  <title>{{PAGE_TITLE}}</title>
+  <script>
+    /* Theme before first paint: saved choice, else the system setting. */
+    (function () {
+      var saved = null;
+      try { saved = localStorage.getItem('spec-flow-theme'); } catch (e) {}
+      var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    })();
+  </script>
+  <style>
+{{STYLE}}
+  </style>
+</head>
+<body>
+  <div class="page">
+    <nav class="toc" aria-label="Spis treści">
+      <div class="toc-title">Brief</div>
+      {{TOC}}
+    </nav>
+
+    <main class="doc">
+      {{CONTENT}}
+    </main>
+  </div>
+
+  <footer class="actionbar" role="region" aria-label="Odpowiedź dla agenta">
+    <div class="actionbar-inner">
+      <div class="progress">
+        <span class="progress-count" id="progressCount"></span>
+        <span class="progress-hint" id="progressHint"></span>
+      </div>
+      <div class="actions">
+        <div class="segmented" role="radiogroup" aria-label="Tryb budowania">
+          <label><input type="radio" name="buildMode" value="step-by-step"><span>Krok po kroku</span></label>
+          <label><input type="radio" name="buildMode" value="autopilot"><span>Autopilot</span></label>
+        </div>
+        <button type="button" class="btn btn-ghost" id="copyBtn">Kopiuj</button>
+        <button type="button" class="btn btn-primary" id="sendBtn">Wyślij do agenta</button>
+      </div>
+    </div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </footer>
+
+  <script type="application/json" id="brief-meta">{{META_JSON}}</script>
+  <script>
+{{SCRIPT}}
+  </script>
+</body>
+</html>

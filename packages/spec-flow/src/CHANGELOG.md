@@ -8,6 +8,26 @@ Semver: **major** breaks a workspace for older skills with no migration path, **
 features or a workspace migration (an older skill refuses a workspace at a newer minor),
 **patch** fixes behaviour without touching the workspace format.
 
+## 2.3.0 — 2026-12-10
+
+- Brief template: `brief/index.html`, `brief.css`, `brief.js` ship with the skill; `render_brief`
+  fills them from `brief.json` and a repo can override any of them in `.spec-flow/brief/`. New
+  layout: reading column, table of contents, code shape as a table, folded facts and assumptions,
+  light/dark theme remembered, picks survive a reload.
+- Mermaid diagrams: `flow.diagram` and `diagrams[]` in `brief.json`, drawn from a vendored
+  `mermaid.min.js` (12.4.1, offline) with the CDN as fallback; a broken diagram shows its error and
+  source instead of an empty box.
+- Less text: `render_brief` lints every field against a length limit (`brief lint:` on stderr,
+  `--strict` fails); the architect fixes warnings before showing the brief.
+- Answers come back by themselves: `brief_wait` serves the brief on 127.0.0.1 (token), and
+  **Wyślij do agenta** writes `answers.md`/`answers.json`, prints them and exits, which wakes the
+  waiting session (Claude Code background task, Antigravity/Codex long-running command).
+  `--push auto|rex|tmux` (or `defaults.briefPush`) also types a pointer into the agent's terminal
+  pane. `brief_answers [--consume]` reads pending answers on resume. Copy/paste stays as fallback.
+- `render_brief` no longer opens the browser; `brief_wait` does.
+
+No workspace migration (`defaults.briefPush` is optional, default `none`).
+
 ## 2.2.0 — 2026-12-10
 
 - Size means reasoning, not file count: `L` now routes to `balanced` (Sonnet), only `XL` to `strong`

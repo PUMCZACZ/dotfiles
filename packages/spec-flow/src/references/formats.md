@@ -12,6 +12,7 @@ All spec-flow working files live inside `<repo>/.spec-flow/`, excluded from Git 
 │   ├── feature-map.md                # what a user can do + generated entry points (references/feature-map.md)
 │   ├── decisions.jsonl               # decision ledger: D-n choices, open questions, cites (references/decisions.md)
 │   ├── telemetry/                    # test-catches.jsonl + test-state.json from run_tests (references/decisions.md)
+│   ├── brief/                        # optional repo overrides of index.html / brief.css / brief.js
 │   ├── entrypoints/<id>.yml          # optional repo ast-grep entry-point rules
 │   ├── rules/
 │   │   ├── <id>.md                   # one scoped rule per file (references/rules.md)
@@ -22,6 +23,7 @@ All spec-flow working files live inside `<repo>/.spec-flow/`, excluded from Git 
 │           ├── summary.md            # Owner-facing current status & decisions
 │           ├── brief.json            # Structured data for visual brief
 │           ├── brief.html            # Rendered self-contained interactive HTML brief
+│           ├── answers.md / .json    # owner's answers sent from brief.html (brief_wait); answers.applied.md once recorded
 │           ├── tasks/
 │           │   └── T<n>-<slug>.md    # one step = one task file (references/tasks.md)
 │           └── notes/
@@ -50,6 +52,7 @@ All spec-flow working files live inside `<repo>/.spec-flow/`, excluded from Git 
     "buildMode": "step-by-step",
     "executionMode": "session",
     "autoOpenBrief": true,
+    "briefPush": "none",
     "autoCommit": false,
     "autoPush": false
   },
@@ -73,7 +76,7 @@ All spec-flow working files live inside `<repo>/.spec-flow/`, excluded from Git 
 }
 ```
 
-`paths.rulesDir` is optional (default `.spec-flow/rules`); so are `paths.decisions` (default `.spec-flow/decisions.jsonl`), `paths.telemetry` (default `.spec-flow/telemetry`), `commands.junitReport` (only for runners that cannot take `{junit}`, see `references/decisions.md`), `paths.featureMap` (default `.spec-flow/feature-map.md`) and `featureMap.entrypoints` (preset ids to run; default all, see `references/feature-map.md`). Rules are files, not config: see `references/rules.md`. A legacy `brownfield.rules` array still loads as global rules until `rules_migrate` moves it.
+`paths.rulesDir` is optional (default `.spec-flow/rules`); so are `paths.decisions` (default `.spec-flow/decisions.jsonl`), `paths.telemetry` (default `.spec-flow/telemetry`), `commands.junitReport` (only for runners that cannot take `{junit}`, see `references/decisions.md`), `paths.featureMap` (default `.spec-flow/feature-map.md`) and `featureMap.entrypoints` (preset ids to run; default all, see `references/feature-map.md`). `defaults.briefPush` (`none` | `auto` | `rex` | `tmux`, default `none`) makes `brief_wait` also type a pointer to the answers into the agent's terminal pane (`references/decision-briefs.md`). Rules are files, not config: see `references/rules.md`. A legacy `brownfield.rules` array still loads as global rules until `rules_migrate` moves it.
 
 ## `spec.md` Frontmatter & Sections
 

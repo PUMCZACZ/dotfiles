@@ -41,7 +41,9 @@ After `resolve_spec` / `open_ticket`: `ID`, `TITLE`, `NAME`, `TDIR`, `SPEC`, `MO
 | `reopen <actor> <why>` | Appends `work started: <why>` to a finished actor note. |
 | `next_actor` | Computes `NEXT` from `spec.md` and actor note logs. |
 | `snap` | Writes a temporary git tree SHA (tracked + untracked, ignoring `.spec-flow/`) without touching the real index. |
-| `render_brief [brief.json]` | Renders `brief.html` via `render_brief.py` and opens it on macOS/Linux unless `autoOpenBrief=false` or `SPEC_NO_OPEN=1`. |
+| `render_brief [brief.json]` | Renders `brief.html` from the template in `<skill>/brief/` (repo overrides in `.spec-flow/brief/`); prints the path, lint warnings (too much text) on stderr. Does not open anything. |
+| `brief_wait [--push auto\|rex\|tmux] [--timeout S] [--agent NAME]` | Serves `brief.html` on `127.0.0.1` (random port + token), opens it unless `autoOpenBrief=false` or `SPEC_NO_OPEN=1`, and blocks until the owner clicks **Wyślij do agenta**; writes `answers.md`/`answers.json`, prints the answers and `ANSWERS_FILE=` on stdout (`BRIEF_URL=` on stderr). Exit 2 on timeout (default 4h). |
+| `brief_answers [--consume]` | Prints pending answers (`answers.md` newer than `brief.html`), exit 1 when none; `--consume` archives them as `answers.applied.md` after they are recorded. |
 | `board_init` / `board_sync` / `board_show` | Manages `.spec-flow/board.md`. |
 | `rules_dir` | Prints the rules directory (`paths.rulesDir` or `.spec-flow/rules`). |
 | `rules_list` | One digest line per rule (global first). |

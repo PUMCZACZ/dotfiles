@@ -121,6 +121,59 @@ JSON
   [ -f "$OUT_HTML" ]
   grep -q 'Test &lt;script&gt; &amp; Brief' "$OUT_HTML"
   grep -q 'Kopiuj odpowiedzi dla agenta' "$OUT_HTML"
+  grep -q 'Wyślij do agenta' "$OUT_HTML"
+  ! grep -q '{{[A-Z_]*}}' "$OUT_HTML" || exit 1
+
+  # 7a. mermaid diagrams are embedded as escaped source; overlong text is linted on stderr
+  mkdir -p "$TMP/lint"
+  python3 - "$TDIR/brief.json" "$TMP/lint/brief.json" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1]))
+data["flow"]["diagram"] = "flowchart LR\n  A[\"<b>Client</b>\"] --> B[Queue]"
+data["diagrams"] = [{"title": "States", "mermaid": "stateDiagram-v2\n  [*] --> done"}]
+data["decisions"][0]["problem"] = "x" * 300
+json.dump(data, open(sys.argv[2], "w"))
+PY
+  LINT_HTML=$(render_brief "$TMP/lint/brief.json" 2>"$TMP/lint/stderr")
+  [ "$(grep -c 'class="diagram"' "$LINT_HTML")" -eq 2 ]
+  grep -q '&lt;b&gt;Client&lt;/b&gt;' "$LINT_HTML"
+  grep -q 'decisions\[0\].problem: 300' "$TMP/lint/stderr"
+  ! python3 "$SKILL_DIR/scripts/render_brief.py" --strict "$TMP/lint/brief.json" "$TMP/lint/strict.html" 2>/dev/null || exit 1
+  # repo override of the template wins over the skill's
+  mkdir -p "$SPEC_DIR/brief"
+  printf '.override-marker{}\n' > "$SPEC_DIR/brief/brief.css"
+  grep -q 'override-marker' "$(render_brief)"
+  rm -rf "$SPEC_DIR/brief"
+  OUT_HTML=$(render_brief)
+
+  # 7b. brief_wait serves the brief and returns the owner's answers
+  ! brief_answers >/dev/null || exit 1
+  brief_wait --url-file "$TMP/brief.url" --timeout 60 >"$TMP/wait.out" 2>"$TMP/wait.err" &
+  WAIT_PID=$!
+  for _ in $(seq 1 50); do [ -s "$TMP/brief.url" ] && break; sleep 0.1; done
+  python3 - "$(cat "$TMP/brief.url")" <<'PY'
+import json, sys, urllib.request, urllib.error
+url = sys.argv[1]
+base, token = url.split("/brief.html?token=")
+assert b"Wy\xc5\x9blij do agenta" in urllib.request.urlopen(url).read()
+try:
+    urllib.request.urlopen(base + "/answers?token=wrong", data=b"{}")
+    raise SystemExit("wrong token accepted")
+except urllib.error.HTTPError as err:
+    assert err.code == 403, err.code
+body = json.dumps({"markdown": "### Odpowiedzi\n- D1: B", "answers": {"decisions": [{"id": "D1", "pick": "B"}]}}).encode()
+req = urllib.request.Request(base + "/answers?token=" + token, data=body, headers={"Content-Type": "application/json"})
+assert json.load(urllib.request.urlopen(req))["ok"] is True
+PY
+  wait "$WAIT_PID"
+  grep -q -- '- D1: B' "$TMP/wait.out"
+  grep -q "ANSWERS_FILE=$TDIR/answers.md" "$TMP/wait.out"
+  [ "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["answers"]["decisions"][0]["pick"])' "$TDIR/answers.json")" = "B" ]
+  [ ! -f "$TDIR/brief.server.json" ]
+  brief_answers | grep -q -- '- D1: B'
+  brief_answers --consume
+  ! brief_answers >/dev/null || exit 1
+  [ -f "$TDIR/answers.applied.md" ]
 
   # 8. snap diff check
   T1=$(snap)
