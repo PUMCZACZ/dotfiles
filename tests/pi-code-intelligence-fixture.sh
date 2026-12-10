@@ -3,6 +3,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
 fixture="$(mktemp -d)"
 trap 'rm -rf "$fixture"' EXIT
+# shellcheck disable=SC2016 # Literal PHP source, $name must not expand.
 printf '%s\n' '<?php class Sample { function greet($name) { return $name; } }' > "$fixture/sample.php"
 printf '%s\n' 'class Sample { void Greet() {} }' > "$fixture/Sample.cs"
 cat > "$fixture/probe.ts" <<'TS'
