@@ -1,9 +1,12 @@
 { pkgs, ... }:
+let
+  mago = import ../../packages/mago { inherit pkgs; };
+in
 {
   home.packages = [
     pkgs.colima
+    pkgs.just
+    mago
     pkgs.ngrok
   ];
-
-  home.file.".config/wezterm/wezterm.lua".source = ../../home/wezterm/wezterm.lua;
 }

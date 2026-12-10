@@ -5,16 +5,20 @@
 }:
 let
   profile = config.dotfiles.foundation;
-  taps = [ "chipmk/tap" ];
+  taps = [
+    "chipmk/tap"
+    "infinitary-labs/tap"
+  ];
   brews = [
     "go"
     "openjdk@21"
     "chipmk/tap/docker-mac-net-connect"
   ];
   casks = [
-    "wezterm"
+    "infinitary-labs/tap/infinitary"
     "zulu@17"
     "font-jetbrains-mono-nerd-font"
+    "typewhisper"
   ];
   declarationData = {
     profile = profile.hostId;

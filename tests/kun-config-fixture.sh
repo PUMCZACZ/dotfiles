@@ -35,7 +35,6 @@ assert_contains home/nvim/lua/plugins/git.lua "'NeogitOrg/neogit'"
 assert_file home/nvim/lua/plugins/lsp.lua
 
 assert_file modules/home/terminal.nix
-assert_contains modules/home/terminal.nix 'home.file.".config/wezterm/wezterm.lua"'
 assert_file modules/home/editor.nix
 assert_contains modules/home/editor.nix 'neovim'
 assert_contains modules/home/editor.nix 'EDITOR = "nvim";'

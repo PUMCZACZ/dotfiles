@@ -43,6 +43,8 @@
     in
     {
       packages.${system} = agentPackages // {
+        mago = import ./packages/mago { inherit pkgs; };
+        teacher = import ./packages/teacher { inherit pkgs; };
         spec-flow = import ./packages/spec-flow { inherit pkgs; };
         spec-flow-obsidian = import ./packages/spec-flow/obsidian.nix { inherit pkgs; };
       };
@@ -63,6 +65,7 @@
               ./modules/home/foundation.nix
               ./modules/home/terminal.nix
               ./modules/home/editor.nix
+              ./modules/home/python.nix
               ./modules/home/agents.nix
               ./modules/home/spec-flow.nix
             ];

@@ -9,27 +9,27 @@ wyłączona, a istniejący standardowy prefix może zostać zaadoptowany przez
 
 ## Dokładny inwentarz
 
-Tap:
+Tapy:
 
 - `chipmk/tap`
+- `infinitary-labs/tap`
 
 Formulae:
 
 - `go`
-- `gh`
 - `openjdk@21`
-- `herdr`
 - `chipmk/tap/docker-mac-net-connect`
 
 Caski:
 
-- `wezterm`
+- `infinitary-labs/tap/infinitary`
 - `zulu@17`
 - `font-jetbrains-mono-nerd-font`
+- `typewhisper`
 
 Neovim nie należy do Homebrew. Jest instalowany przez Nix/Home Manager razem z
 `ripgrep`, `fd` i wersjonowaną konfiguracją, więc polityka `zap` go nie usuwa.
-Herdr oraz `docker-mac-net-connect` nie mają usługi ani autostartu.
+`docker-mac-net-connect` jest przeznaczony do ręcznego uruchamiania.
 
 ## Aktualizacje i cleanup
 

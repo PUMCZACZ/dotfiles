@@ -68,14 +68,14 @@ check_homebrew_contract() {
   sed -nE 's/^(tap|brew|cask) "([^"]+)".*/\1\t\2/p' "$check_brewfile" > "$check_inventory"
   printf '%s\n' \
     $'tap\tchipmk/tap' \
+    $'tap\tinfinitary-labs/tap' \
     $'brew\tgo' \
-    $'brew\tgh' \
     $'brew\topenjdk@21' \
-    $'brew\therdr' \
     $'brew\tchipmk/tap/docker-mac-net-connect' \
-    $'cask\twezterm' \
+    $'cask\tinfinitary-labs/tap/infinitary' \
     $'cask\tzulu@17' \
-    $'cask\tfont-jetbrains-mono-nerd-font' > "$check_expected"
+    $'cask\tfont-jetbrains-mono-nerd-font' \
+    $'cask\ttypewhisper' > "$check_expected"
   diff -u "$check_expected" "$check_inventory" || return 1
 
   check_expected_brewfile_hash=$(nix eval --impure --raw --no-write-lock-file \
@@ -115,12 +115,6 @@ check_nvim_lua() {
   lua tests/nvim-lazy-lock-fixture.lua
 }
 
-check_wezterm_runtime() {
-  wezterm --config-file home/wezterm/wezterm.lua show-keys >/dev/null || return 1
-  wezterm ls-fonts --list-system |
-    grep -F 'wezterm.font("JetBrainsMono Nerd Font"' >/dev/null
-}
-
 check_step bash-parse /bin/bash -n rebuild.sh scripts/*.sh scripts/lib/*.bash tests/*.sh
 check_step shellcheck nix develop --impure "path:$DOTFILES_REPO_ROOT" --command \
   shellcheck -x rebuild.sh scripts/*.sh scripts/lib/*.bash tests/*.sh
@@ -151,7 +145,6 @@ fi
 if [ -f home/wezterm/wezterm.lua ]; then
   check_step wezterm-lua nix develop --impure "path:$DOTFILES_REPO_ROOT" --command lua -e \
     'assert(loadfile("home/wezterm/wezterm.lua"))'
-  check_step wezterm-runtime check_wezterm_runtime
 fi
 if [ -d home/nvim ]; then
   check_step nvim-lua nix develop --impure "path:$DOTFILES_REPO_ROOT" --command bash -c \
