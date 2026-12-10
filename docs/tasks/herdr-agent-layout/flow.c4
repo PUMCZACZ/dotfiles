@@ -1,0 +1,57 @@
+specification {
+  element person
+  element component
+  element store
+  relationship uses
+  relationship starts
+  relationship writes
+  relationship reports
+  relationship closes
+}
+
+model {
+  user = person 'User'
+  parent = component 'Parent Pi and its unchanged terminal layout'
+  adapter = component 'Herdr interactive-subagents adapter'
+  split = component 'Active configuration: repeated right split of parent'
+  tabs = component 'Verified build: named full-width agent tabs, no focus change'
+  child = component 'Child Pi: auto-exit unless explicitly disabled'
+  shell = component 'Launch shell: records actual process exit'
+  exitFile = store 'Per-launch atomic numeric exit file'
+  session = store 'Child JSONL, registry and sandbox snapshot'
+  watcher = component 'Parent completion watcher'
+  failure = component 'Failure: missing pane/server or invalid launch/status'
+
+  user -[uses]-> parent 'delegate or resume by name'
+  parent -[uses]-> adapter
+  adapter -[starts]-> split 'verified current: parent halves on every launch'
+  adapter -[starts]-> tabs 'verified build: create tab in parent workspace'
+  tabs -[starts]-> shell
+  shell -[starts]-> child
+  child -[writes]-> session 'retained after terminal closes'
+  child -[reports]-> parent 'question: wait for reply; do not auto-exit'
+  shell -[writes]-> exitFile 'after process exit; preserve numeric status'
+  shell -[closes]-> tabs 'even if parent watcher was lost'
+  watcher -[uses]-> exitFile 'completion independent of terminal width'
+  watcher -[uses]-> session 'summary, errors and safe resume'
+  watcher -[closes]-> tabs 'idempotent fallback'
+  watcher -[reports]-> parent 'existing asynchronous completion notification'
+  adapter -[reports]-> failure 'API or launch error'
+  watcher -[reports]-> failure 'pane disappeared without durable exit'
+}
+
+views {
+  view current {
+    title 'Verified active failure: recursive splits'
+    include user, parent, adapter, split, failure
+  }
+  view business {
+    title 'Verified build, not activated: readable agents and cleanup'
+    include user, parent, adapter, tabs, child, shell, watcher
+  }
+  view technical {
+    title 'Verified build, not activated: durable completion and failure boundary'
+    include *
+    exclude split
+  }
+}

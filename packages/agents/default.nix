@@ -43,11 +43,11 @@ let
 
   pi = pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
     pname = "pi-coding-agent";
-    version = "1.0.2";
+    version = "1.5.2";
 
     src = pkgs.fetchurl {
       url = "https://github.com/earendil-works/pi/releases/download/v${finalAttrs.version}/pi-darwin-arm64.tar.gz";
-      hash = "sha256-wvA16krbqHkW8AXJlRXjyRZ0sR0WunXZXQiB5Hgao7s=";
+      hash = "sha256-VrXhlNSFztVVZnuLoydhV6gnLp7N6eAB5CivgJhb3Zs=";
     };
 
     nativeBuildInputs = [ pkgs.makeWrapper ];
@@ -76,13 +76,13 @@ let
 
   firstmate = pkgs.stdenvNoCC.mkDerivation {
     pname = "firstmate-snapshot";
-    version = "76355e20b4f44d968ca43c14e1bb21c100ac90d7";
+    version = "7da4c3621370534ff9689843d2b77f34158057fb";
 
     src = pkgs.fetchFromGitHub {
       owner = "kunchenguid";
       repo = "firstmate";
-      rev = "76355e20b4f44d968ca43c14e1bb21c100ac90d7";
-      hash = "sha256-2WC0+tnrYm+/sMqOkLBhu7SBqHIJy9Z254mvFa7jP1A=";
+      rev = "7da4c3621370534ff9689843d2b77f34158057fb";
+      hash = "sha256-aLQIV5Rn+35pRXS/imQsggrv/xZrJW8FYSvl/zSxipY=";
     };
 
     installPhase = ''
@@ -111,9 +111,9 @@ let
 
   herdr = mkReleaseBinary {
     pname = "herdr";
-    version = "0.8.0";
-    url = "https://github.com/herdrdev/herdr/releases/download/v0.8.0/herdr-macos-aarch64";
-    hash = "sha256-1Tqfk/zP38xVYyknv1EAL1rdCqeZC831CP+9hKxlgXg=";
+    version = "0.9.5";
+    url = "https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-macos-aarch64";
+    hash = "sha256-+3fCIyoFqANUITgsiUOS9BdOTjihjkivPdApAVfDp+I=";
     archive = false;
     description = "Terminal workspace and session backend for agents";
     homepage = "https://github.com/herdrdev/herdr";
@@ -237,9 +237,9 @@ let
 
   treehouse = mkReleaseBinary {
     pname = "treehouse";
-    version = "2.1.1";
-    url = "https://github.com/kunchenguid/treehouse/releases/download/v2.1.1/treehouse-v2.1.1-darwin-arm64.tar.gz";
-    hash = "sha256-3qvrcVO60UZZ6Y2njeUzSv7K6qx+BZiLEGpIiGRnR9M=";
+    version = "3.1.6";
+    url = "https://github.com/kunchenguid/treehouse/releases/download/v3.1.6/treehouse-v3.1.6-darwin-arm64.tar.gz";
+    hash = "sha256-CUriSPU7xh2Crlhi7WbleOKLixNVM5CtUb3k8AnoJY8=";
     description = "Git worktree manager with durable leases";
     homepage = "https://github.com/kunchenguid/treehouse";
     license = lib.licenses.mit;
@@ -247,9 +247,9 @@ let
 
   noMistakes = mkReleaseBinary {
     pname = "no-mistakes";
-    version = "1.46.0";
-    url = "https://github.com/kunchenguid/no-mistakes/releases/download/v1.46.0/no-mistakes-v1.46.0-darwin-arm64.tar.gz";
-    hash = "sha256-4dn4Sf1f/RTcwkYUJhTtPLBL2vpWXK5KI70rk/C6LYg=";
+    version = "1.84.0";
+    url = "https://github.com/kunchenguid/no-mistakes/releases/download/v1.84.0/no-mistakes-v1.84.0-darwin-arm64.tar.gz";
+    hash = "sha256-Ll+DgwOrcn7czRpgpINAaAJGBsaK59l/3A/e7Ne9TZA=";
     description = "Evidence-backed delivery gate for Git changes";
     homepage = "https://github.com/kunchenguid/no-mistakes";
     license = lib.licenses.mit;
@@ -257,14 +257,67 @@ let
 
   mkPnpmCli = import ./mk-pnpm-cli.nix { inherit pkgs; };
 
+  acpx = pkgs.buildNpmPackage {
+    pname = "acpx";
+    version = "0.21.1";
+    src = ./acpx;
+    npmDepsHash = "sha256-y5S89x+DGckllAOMtgjsbAKS3/A9yqM9AZ+DeenHkX8=";
+    nodejs = pkgs.nodejs_24;
+    dontNpmBuild = true;
+    nativeBuildInputs = [ pkgs.makeWrapper ];
+    installPhase = ''
+      runHook preInstall
+      mkdir -p "$out/lib/acpx" "$out/bin"
+      cp -R node_modules "$out/lib/acpx/"
+      makeWrapper ${pkgs.nodejs_24}/bin/node "$out/bin/acpx" \
+        --add-flags "$out/lib/acpx/node_modules/acpx/dist/cli.js"
+      runHook postInstall
+    '';
+    meta = {
+      description = "Agent Client Protocol command-line client";
+      homepage = "https://github.com/openclaw/acpx";
+      license = lib.licenses.mit;
+      mainProgram = "acpx";
+    };
+  };
+
+  backpass = pkgs.stdenvNoCC.mkDerivation {
+    pname = "backpass";
+    version = "0.1.40";
+    src = pkgs.fetchurl {
+      url = "https://registry.npmjs.org/backpass/-/backpass-0.1.40.tgz";
+      hash = "sha512-VQdEGSiKEqw2kjb0oRY3B+2m1tuweGyjiv9rPzKi27WzHprMWOFo++aNeR/aRKZsdrMsBgu9d4kfvCWJdtmIzA==";
+    };
+    nativeBuildInputs = [ pkgs.makeWrapper ];
+    installPhase = ''
+      runHook preInstall
+      mkdir -p "$out/lib/backpass" "$out/bin"
+      cp -R bin src templates package.json "$out/lib/backpass/"
+      makeWrapper ${pkgs.nodejs_24}/bin/node "$out/bin/backpass" \
+        --add-flags "$out/lib/backpass/bin/backpass.js" \
+        --prefix PATH : ${lib.makeBinPath [ acpx lavishAxi ]}
+      runHook postInstall
+    '';
+    doInstallCheck = true;
+    installCheckPhase = ''
+      "$out/bin/backpass" --version
+    '';
+    meta = {
+      description = "Evidence-backed improvements for agent instructions";
+      homepage = "https://github.com/kunchenguid/backpass";
+      license = lib.licenses.mit;
+      mainProgram = "backpass";
+    };
+  };
+
   ghAxi = mkPnpmCli {
     pname = "gh-axi";
-    version = "0.1.30";
+    version = "0.1.44";
     src = pkgs.fetchFromGitHub {
       owner = "kunchenguid";
       repo = "gh-axi";
-      rev = "75bc3e996bbd87efecaa3a4accbd35ca4bc970d9";
-      hash = "sha256-E9SahmNcpY2a1Uy5CqLe3A5BIv1ecO/xZtZd6zGpv5c=";
+      rev = "ecd00539af1e44ef936c041f06432adfab316aa6";
+      hash = "sha256-uRGzQDynPe5k6jfi6l24XbxPvfFr1VFnuSqtrXLL6UE=";
     };
     pnpmDepsHash = "sha256-2vlp9u0I8gb5/VGEQwS9Z57/wOMzV+YW6U+/JL482d0=";
     main = "dist/bin/gh-axi.js";
@@ -278,12 +331,12 @@ let
 
   chromeDevtoolsAxi = mkPnpmCli {
     pname = "chrome-devtools-axi";
-    version = "0.1.29";
+    version = "0.1.45";
     src = pkgs.fetchFromGitHub {
       owner = "kunchenguid";
       repo = "chrome-devtools-axi";
-      rev = "1a91f5fa2a8e381e502b914116e9bafb1a819f48";
-      hash = "sha256-ZiEtrZDvWV4xpIb68R0BE7H86pWuwm9QRV0o9JmAh8I=";
+      rev = "1d754896f7893403045849da6b65f10626c02e36";
+      hash = "sha256-Hn1K7G3L6Xg6yY62NCLfVYSnIetcZMDRdrncmk19Dzs=";
     };
     pnpmDepsHash = "sha256-MhpAmNmUAB8M0p8AlJpw80iRgWIdvKOjv88XAjFqYaU=";
     main = "dist/bin/chrome-devtools-axi.js";
@@ -297,14 +350,23 @@ let
 
   lavishAxi = mkPnpmCli {
     pname = "lavish-axi";
-    version = "0.1.50";
-    src = pkgs.fetchFromGitHub {
-      owner = "kunchenguid";
-      repo = "lavish-axi";
-      rev = "899747a3d7e03d1e3b8061fc3869331e514c2917";
-      hash = "sha256-dg1TeQpTl/h/x6re2JvnGepgdoyq1o9mD5y1p60fUw0=";
-    };
-    pnpmDepsHash = "sha256-y4KeFqPF02TBSlP1mgyj5UFx0Q98ip890xYkBAYF4qY=";
+    version = "0.1.93";
+    src = pkgs.runCommand "lavish-axi-source" { } ''
+      cp -R ${pkgs.fetchFromGitHub {
+        owner = "kunchenguid";
+        repo = "lavish-axi";
+        rev = "86d14ff50e6e9c0be0b7575226ae214b0fd84035";
+        hash = "sha256-GH3J78NRg0ApOqjil7/dBrdr0MIJIzGoO8FhRiUY59A=";
+      }} "$out"
+      chmod -R u+w "$out"
+      # Upstream lockfile includes older packages without current trust metadata.
+      cat >> "$out/pnpm-workspace.yaml" <<'EOF'
+      trustPolicyExclude:
+        - chokidar@4.0.3
+        - langium@3.3.1
+      EOF
+    '';
+    pnpmDepsHash = "sha256-kZ//hT7zRQWt/fdd9Wj3NF6Napmrr6L7YVmXbRLVJ2Q=";
     main = "dist/cli.mjs";
     meta = {
       description = "Agent interface for durable evidence and delivery";
@@ -316,12 +378,12 @@ let
 
   tasksAxi = mkPnpmCli {
     pname = "tasks-axi";
-    version = "0.2.5";
+    version = "0.2.6";
     src = pkgs.fetchFromGitHub {
       owner = "kunchenguid";
       repo = "tasks-axi";
-      rev = "9a86c7c86a4617a5a4f00f28dcb9588b03897f8f";
-      hash = "sha256-wi9rKhHpqNNLnINyilj+WJoL0Lz4zWebV67FEPP76MQ=";
+      rev = "9401ff899c0d1d8ae6b4fd8727b9025abda2032c";
+      hash = "sha256-nf6KkZEoJ+BD7PeGat/GVk8FQbuAJ0AHR5XuX+bwlZo=";
     };
     pnpmDepsHash = "sha256-BtnZnvjHsPRchvlsy1vhkTf4+aYlx97Eh6RyjWpKcLg=";
     main = "dist/bin/tasks-axi.js";
@@ -335,14 +397,14 @@ let
 
   quotaAxi = mkPnpmCli {
     pname = "quota-axi";
-    version = "0.1.21";
+    version = "0.1.68";
     src = pkgs.fetchFromGitHub {
       owner = "kunchenguid";
       repo = "quota-axi";
-      rev = "c539835faaaf284ee747cb7d79da89ed9b941f16";
-      hash = "sha256-T9IflZDAPxIG+fV4+SB9xHRI1LNqmKZZytW2pZDVbUU=";
+      rev = "c07870eb3c771300e0639d1ac78ff6968fa17723";
+      hash = "sha256-y0/qtt9kt46ZbRsCv1uiBl2n2wYfjVR+8Nu51Swd9Ho=";
     };
-    pnpmDepsHash = "sha256-5r9osgZibmqfjEHExoPLLVXSeebjrn7XWrv8J/FYhwc=";
+    pnpmDepsHash = "sha256-4iAS1TcOzgMexlcMMREhiq+RUC81sv7lm6tFdERYdOI=";
     main = "dist/bin/quota-axi.js";
     meta = {
       description = "Provider quota interface for agents";
@@ -408,6 +470,7 @@ let
       lavishAxi
       tasksAxi
       quotaAxi
+      backpass
       pkgs.git
       pkgs.gh
       pkgs.jq
@@ -496,7 +559,7 @@ PY
     '';
   }).overrideAttrs (_old: {
     pname = "firstmate-pi";
-    version = "76355e20b4f44d968ca43c14e1bb21c100ac90d7";
+    version = "7da4c3621370534ff9689843d2b77f34158057fb";
     meta = {
       description = "Pinned Firstmate profile launcher for Pi and Herdr";
       homepage = "https://github.com/kunchenguid/firstmate";
@@ -516,7 +579,31 @@ in
     treehouse
     ;
   agent-browser = pkgs.agent-browser;
+  spec-kit = pkgs.spec-kit.overridePythonAttrs (old: {
+    version = "0.12.14";
+    src = pkgs.fetchFromGitHub {
+      owner = "github";
+      repo = "spec-kit";
+      tag = "v0.12.14";
+      hash = "sha256-BtkI7xqGb1YHVgnnKIp248iZwprYfa17mmjxcIkFFu4=";
+    };
+    dependencies = with pkgs.python3Packages; [
+      typer
+      click
+      rich
+      platformdirs
+      readchar
+      pyyaml
+      packaging
+      pathspec
+      json5
+    ];
+    meta = old.meta // {
+      changelog = "https://github.com/github/spec-kit/blob/v0.12.14/CHANGELOG.md";
+    };
+  });
   no-mistakes = noMistakes;
+  inherit backpass acpx;
   gh-axi = ghAxi;
   chrome-devtools-axi = chromeDevtoolsAxi;
   lavish-axi = lavishAxi;

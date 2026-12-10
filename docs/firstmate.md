@@ -1,8 +1,7 @@
 # Firstmate + Pi + Herdr
 
-This profile is a deliberately scoped orchestration environment. The ordinary
-`pi` command keeps its global Home Manager configuration. `firstmate-pi` is the
-only entry point that loads Firstmate code.
+Firstmate and its toolchain are available as opt-in flake packages. The ordinary
+`pi` command keeps its Home Manager configuration.
 
 ## Managed inventory
 
@@ -11,19 +10,20 @@ editing `packages/agents/` and validating the resulting diff.
 
 | Component | Version/revision | Owner and official source | Integrity lock | License |
 |---|---|---|---|---|
+| Spec Kit (`specify`, opt-in flake package) | 0.12.14 | Nix; nixpkgs `spec-kit` with pinned `github/spec-kit` source and Python dependencies | `sha256-BtkI…Fu4=` | MIT |
 | agent-browser | 0.27.0 | Nix; nixpkgs `agent-browser` | `flake.lock` | Apache-2.0 |
-| Pi | 1.0.2 | Nix; `earendil-works/pi` release | `sha256-wvA1…o7s=` | MIT |
-| Observational memory (regular Pi only) | upstream `78a1efc` | Nix; `amosblomqvist/pi-observational-memory` + local startup/model defaults | `sha256-ieks…iW4=` | MIT |
-| Firstmate | `76355e20b4f44d968ca43c14e1bb21c100ac90d7` | Nix; `kunchenguid/firstmate` | `sha256-2WC0…P1A=` | MIT |
-| Herdr | 0.8.0, protocol 19 artifact | Nix; `herdrdev/herdr` release | `sha256-1Tqf…gXg=` | Apache-2.0 |
-| Herdr interactive subagents (regular Pi only) | 3.7.2-herdr.1, upstream `c3e8b53` | Nix; `amosblomqvist/pi-interactive-subagents` + local adapter | `sha256-CuHD…A2s=` | MIT |
-| Treehouse | 2.1.1 | Nix; `kunchenguid/treehouse` release | `sha256-3qvr…R9M=` | MIT |
-| no-mistakes | 1.46.0 | Nix; `kunchenguid/no-mistakes` release | `sha256-4dn4…LYg=` | MIT |
-| gh-axi | 0.1.30 | Nix; `kunchenguid/gh-axi` | source `sha256-E9Sa…v5c=`, pnpm `sha256-2vlp…2d0=` | MIT |
-| chrome-devtools-axi | 0.1.29 | Nix; `kunchenguid/chrome-devtools-axi` | source `sha256-ZiEt…h8I=`, pnpm `sha256-MhpA…YaU=` | MIT |
-| lavish-axi | 0.1.50 | Nix; `kunchenguid/lavish-axi` | source `sha256-dg1T…Uw0=`, pnpm `sha256-y4Ke…4qY=` | MIT |
-| tasks-axi | 0.2.5 | Nix; `kunchenguid/tasks-axi` | source `sha256-wi9r…6MQ=`, pnpm `sha256-BtnZ…cLg=` | MIT |
-| quota-axi | 0.1.21 | Nix; `kunchenguid/quota-axi` | source `sha256-T9If…bUU=`, pnpm `sha256-5r9o…hwc=` | MIT |
+| Pi | 1.4.0 | Nix; `earendil-works/pi` release | `sha256-edmX…ovl0=` | MIT |
+| Firstmate | `7da4c3621370534ff9689843d2b77f34158057fb` | Nix; `kunchenguid/firstmate` | `sha256-aLQI…ipY=` | MIT |
+| Herdr | 0.9.5 | Nix; `herdrdev/herdr` release | `sha256-+3fC…p+I=` | Apache-2.0 |
+| Treehouse | 3.1.6 | Nix; `kunchenguid/treehouse` release | `sha256-CUri…JY8=` | MIT |
+| no-mistakes | 1.84.0 | Nix; `kunchenguid/no-mistakes` release | `sha256-Ll+D…TZA=` | MIT |
+| gh-axi | 0.1.44 | Nix; `kunchenguid/gh-axi` | source `sha256-uRGz…6UE=`, pnpm `sha256-2vlp…2d0=` | MIT |
+| chrome-devtools-axi | 0.1.45 | Nix; `kunchenguid/chrome-devtools-axi` | source `sha256-Hn1K…Dzs=`, pnpm `sha256-MhpA…YaU=` | MIT |
+| lavish-axi | 0.1.93 | Nix; `kunchenguid/lavish-axi` | source `sha256-GH3J…59A=`, pnpm `sha256-kZ//…J2Q=` | MIT |
+| tasks-axi | 0.2.6 | Nix; `kunchenguid/tasks-axi` | source `sha256-nf6K…Zo=`, pnpm `sha256-BtnZ…cLg=` | MIT |
+| quota-axi | 0.1.68 | Nix; `kunchenguid/quota-axi` | source `sha256-y0/q…9Ho=`, pnpm `sha256-4iAS…dOI=` | MIT |
+| acpx | 0.21.1 | Nix; npm `acpx` and pinned dependencies | npm `sha256-y5S8…HkX8=` | MIT |
+| Backpass | 0.1.40 | Nix; npm `backpass` | `sha512-VQdE…IzA==` | MIT |
 | chrome-devtools-mcp | 1.7.0 | Nix; `ChromeDevTools/chrome-devtools-mcp`, including its pinned submodule | source `sha256-c23z…NIY=`, npm `sha256-yZdy…23c=` | Apache-2.0 |
 | `gh`, Git, jq, Python, Node 24 | nixpkgs 26.05 closure | Nix/Home Manager | `flake.lock` | upstream licenses |
 
@@ -43,25 +43,31 @@ an audit index, not a second lock file.
 | Chrome profiles and process state | Chrome/user | application-owned paths | preserved |
 | agent-browser Chrome for Testing | agent-browser/user | user cache | preserved |
 
-Home Manager owns `~/.pi/agent/AGENTS.md`, the `web-search.ts` extension,
-and the pinned `observational-memory/` and `herdr-interactive-subagents/`
-extensions for regular Pi. Observational memory replaces the previous
-`auto-compaction.ts` extension and is enabled by default in new sessions;
-`/om off` disables it for an individual session. Previously saved sessions
-without OM stay on Pi's original compaction until explicitly enabled with
-`/om on`, so existing history is not replaced by an empty memory. The rest of
+Home Manager owns `~/.pi/agent/AGENTS.md` and the `web-search.ts` extension.
+The former Herdr interactive subagents and observational-memory extensions are
+no longer installed; Pi's built-in compaction remains available. The rest of
 `~/.pi` remains user-owned.
 The profile does not copy Firstmate or its state into an application project.
 The managed browser workflow instructions apply to regular `pi`. `firstmate-pi`
-also exposes the `agent-browser` CLI in its process `PATH`, but disables Pi
-context files, so that workflow is not preloaded there. The CLI prints its
+also exposes the `agent-browser` CLI in its process `PATH`, but does not explicitly disable Pi context files; loaded context depends on Pi trust and configuration. The CLI prints its
 version-matched instructions with `agent-browser skills get core`.
+
+## Spec Kit ownership
+
+Build and inspect the standalone Spec Kit package:
+
+```sh
+out=$(nix build --no-link --print-out-paths path:.#spec-kit)
+"$out/bin/specify" version
+"$out/bin/specify" --help
+```
 
 ## Launch
 
 ```sh
-PI_OFFLINE=1 firstmate-pi --list-models
-firstmate-pi
+out=$(nix build --no-link --print-out-paths path:.#firstmate-pi)
+PI_OFFLINE=1 "$out/bin/firstmate-pi" --list-models
+"$out/bin/firstmate-pi"
 ```
 
 `firstmate-pi`:
@@ -98,9 +104,9 @@ any `*-axi update` command.
 ## Initial operating limit
 
 The first real-project pilot is one read-only scout with `yolo=false`. Do not
-start parallel Firstmate tasks. The pinned revision predates a fully validated
-durable-worktree-lease fix; parallel use remains blocked until a reviewed
-revision containing that fix is pinned and isolation is retested.
+start parallel Firstmate tasks. The new revision and durable-worktree isolation have not yet been validated
+for parallel use; keep this limit until the fix is reviewed and isolation is
+retested.
 
 Google Chrome is an external, user-owned application in this slice. Its
 presence and signature are audited, but Nix does not install, update, or roll it

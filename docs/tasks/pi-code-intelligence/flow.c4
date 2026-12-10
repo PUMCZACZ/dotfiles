@@ -1,0 +1,35 @@
+specification {
+  element person
+  element component
+  element store
+  relationship uses
+  relationship reports
+}
+model {
+  user = person 'User'
+  pi = component 'Pi orchestrator'
+  ask = component 'Planned interactive question'
+  search = component 'Planned Tree-sitter search via ast-grep'
+  files = store 'Project source files'
+  herdr = component 'Existing visible Herdr agent tabs'
+  failure = component 'Explicit cancellation or tool error'
+  user -[uses]-> pi 'requests work'
+  pi -[uses]-> ask 'missing context'
+  ask -[reports]-> user 'choices or free text'
+  pi -[uses]-> search 'structural pattern and language'
+  search -[uses]-> files 'read syntax'
+  pi -[uses]-> herdr 'small parallel tasks with optional models'
+  herdr -[reports]-> pi 'asynchronous completion or question'
+  ask -[reports]-> failure 'cancelled or noninteractive'
+  search -[reports]-> failure 'unsupported language or execution failure'
+}
+views {
+  view business {
+    title 'Planned: transparent Pi work'
+    include user, pi, ask, herdr, failure
+  }
+  view technical {
+    title 'Planned: syntax search and agent control'
+    include *
+  }
+}

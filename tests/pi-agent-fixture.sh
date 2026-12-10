@@ -27,7 +27,7 @@ pi_path=$(nix build --impure --no-link --print-out-paths \
 
 [ -x "$pi_path/bin/pi" ] || fail "pakiet PI nie udostępnia wykonywalnej binarki pi"
 pi_version=$("$pi_path/bin/pi" --version 2>&1) || fail "pi --version zakończyło się błędem"
-[ "$pi_version" = "1.0.2" ] || fail "oczekiwano Pi 1.0.2, otrzymano: $pi_version"
+[ "$pi_version" = "1.5.2" ] || fail "oczekiwano Pi 1.5.2, otrzymano: $pi_version"
 
 managed_agents_path=$(nix eval --impure --raw --no-update-lock-file --no-write-lock-file \
   --expr '
@@ -73,16 +73,16 @@ observational_memory=$(nix build --impure --no-link --print-out-paths \
       (import '"$repo_root"'/packages/agents { inherit pkgs; }).observationalMemory
   ') || fail "Cannot build pinned observational-memory package"
 observational_memory_path="$observational_memory/share/pi-observational-memory"
-managed_observational_memory_path=$(nix eval --impure --raw --no-update-lock-file --no-write-lock-file \
+managed_observational_memory=$(nix eval --impure --json --no-update-lock-file --no-write-lock-file \
   --expr '
     let
       flake = builtins.getFlake "path:'"$repo_root"'";
       profileUser = builtins.getEnv "DOTFILES_USER";
     in
-      toString flake.darwinConfigurations.macos.config.home-manager.users.${profileUser}.home.file.".pi/agent/extensions/observational-memory".source
-  ') || fail "Home Manager does not register observational-memory"
-[ "$managed_observational_memory_path" = "$observational_memory_path" ] \
-  || fail "Home Manager does not point at the pinned observational-memory package"
+      builtins.hasAttr ".pi/agent/extensions/observational-memory" flake.darwinConfigurations.macos.config.home-manager.users.${profileUser}.home.file
+  ') || fail "Cannot inspect Home Manager extensions"
+[ "$managed_observational_memory" = false ] \
+  || fail "Home Manager still installs observational-memory"
 [ -f "$observational_memory_path/index.ts" ] || fail "observational-memory root entrypoint is missing"
 [ -f "$observational_memory_path/src/spawn/launch.ts" ] || fail "observational-memory spawn layout is missing"
 [ "$(grep -c 'provider: "openai-codex", id: "gpt-6.1-sol", thinking: "low"' "$observational_memory_path/src/config.ts")" -eq 2 ] \
@@ -161,22 +161,86 @@ for role in scout researcher worker; do
   grep -Fxq 'thinking: low' "$herdr_extension_path/agents/$role.md" \
     || fail "$role must default to low reasoning"
 done
-managed_herdr_extension_path=$(nix eval --impure --raw --no-update-lock-file --no-write-lock-file \
+managed_herdr_extension=$(nix eval --impure --json --no-update-lock-file --no-write-lock-file \
   --expr '
     let
       flake = builtins.getFlake "path:'"$repo_root"'";
       profileUser = builtins.getEnv "DOTFILES_USER";
     in
-      toString flake.darwinConfigurations.macos.config.home-manager.users.${profileUser}.home.file.".pi/agent/extensions/herdr-interactive-subagents".source
-  ') || fail "Home Manager nie udostępnia rozszerzenia Herdr"
-[ "$managed_herdr_extension_path" = "$herdr_extension_path" ] \
-  || fail "Home Manager nie wskazuje przypiętej wersji rozszerzenia Herdr"
+      builtins.hasAttr ".pi/agent/extensions/herdr-interactive-subagents" flake.darwinConfigurations.macos.config.home-manager.users.${profileUser}.home.file
+  ') || fail "Nie można sprawdzić konfiguracji Home Manager"
+[ "$managed_herdr_extension" = false ] \
+  || fail "Home Manager nadal instaluje własnych subagentów Herdr"
 herdr_rpc=$(printf '%s\n' '{"type":"get_commands"}' | PI_OFFLINE=1 "$pi_path/bin/pi" \
   --no-extensions --extension "$herdr_extension_path/index.ts" \
   --no-skills --no-prompt-templates --no-themes --no-context-files \
   --mode rpc --no-session) || fail "PI nie ładuje portu Herdr w trybie RPC"
 printf '%s\n' "$herdr_rpc" | grep -Fq '"name":"herdr-subagent"' \
   || fail "PI nie rejestruje komendy interaktywnych subagentów Herdr"
+
+python3 - "$pi_path/bin/pi" "$herdr_extension_path" <<'PY' || fail "Herdr defaults/lifecycle offline RPC regression failed"
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+pi, built = sys.argv[1:]
+with tempfile.TemporaryDirectory(prefix="pi-herdr-lifecycle.") as fixture:
+    root = pathlib.Path(fixture)
+    agents = root / ".pi" / "agents"
+    agents.mkdir(parents=True)
+    for name, field in [("omitted", ""), ("enabled", "auto-exit: true\n"), ("disabled", "auto-exit: false\n")]:
+        (agents / (name + ".md")).write_text("---\nname: " + name + "\n" + field + "---\nfixture")
+    probe = root / "probe.ts"
+    probe.write_text('''import assert from "node:assert/strict";
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { __test__ } from INDEX;
+import done from DONE;
+export default function(pi) {
+  pi.registerCommand("herdr-regression", { description: "offline fixture", handler: async (_args, realCtx) => {
+    for (const [name, expected] of [["omitted", true], ["enabled", true], ["disabled", false]]) {
+      const defs = __test__.loadAgentDefaults(name);
+      assert.equal(defs.autoExit, expected);
+      assert.equal(__test__.resolveEffectiveInteractive({}, defs), !expected);
+    }
+    assert.equal(__test__.resolveEffectiveInteractive({}, null), false);
+    process.env.PI_SUBAGENT_AUTO_EXIT = "1";
+    process.env.PI_SUBAGENT_SESSION = FIXTURE_SESSION;
+    delete process.env.PI_SUBAGENT_ACTIVITY_FILE;
+    const callbacks = {}, tools = {};
+    done({ on: (name, cb) => callbacks[name] = cb, registerShortcut() {}, registerTool: t => tools[t.name] = t });
+    let shutdowns = 0, children = 0;
+    globalThis[Symbol.for("pi-subagents/running-children-count")] = () => children;
+    const ctx = { shutdown: () => shutdowns++ };
+    const start = () => callbacks.agent_start({}, ctx);
+    const end = (stopReason = "stop") => callbacks.agent_end({messages:[{role:"assistant",stopReason,errorMessage:"provider fixture"}]}, ctx);
+    const settle = () => callbacks.agent_settled({}, ctx);
+    start(); end(); assert.equal(shutdowns, 0); settle(); assert.equal(shutdowns, 1);
+    start(); end("aborted"); settle(); assert.equal(shutdowns, 1);
+    start(); children = 1; end(); settle(); assert.equal(shutdowns, 1); children = 0;
+    start(); await tools.ask_question.execute("id", {question:"fixture?"}, undefined, undefined, ctx);
+    end(); settle(); assert.equal(shutdowns, 1);
+    callbacks.input({}, ctx); start(); end(); settle(); assert.equal(shutdowns, 2);
+    start(); end("error"); assert.equal(existsSync(FIXTURE_SESSION + ".exit"), false);
+    settle(); assert.equal(shutdowns, 3);
+    assert.equal(JSON.parse(readFileSync(FIXTURE_SESSION + ".exit", "utf8")).errorMessage, "provider fixture");
+    rmSync(FIXTURE_SESSION + ".exit");
+    start(); end("aborted"); start(); settle(); assert.equal(shutdowns, 4);
+    realCtx.ui.notify("HERDR_REGRESSION_PASS", "info");
+  }});
+}
+'''.replace("INDEX", json.dumps(built + "/index.ts")).replace("DONE", json.dumps(built + "/subagent-done.ts")).replace("FIXTURE_SESSION", json.dumps(str(root / "child.jsonl"))))
+    env = dict(os.environ, HOME=fixture, PI_CODING_AGENT_DIR=str(root / "agent"), PI_OFFLINE="1")
+    result = subprocess.run([pi, "--no-extensions", "--extension", str(probe), "--no-skills", "--no-prompt-templates",
+                             "--no-themes", "--no-context-files", "--mode", "rpc", "--no-session"],
+                            input=json.dumps({"type":"prompt", "message":"/herdr-regression"}) + "\n",
+                            text=True, capture_output=True, cwd=fixture, env=env, timeout=30)
+    records = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
+    if result.returncode or not any(record.get("type") == "extension_ui_request" and record.get("message") == "HERDR_REGRESSION_PASS" for record in records):
+        raise RuntimeError(result.stdout + result.stderr)
+PY
 
 firstmate_launcher=$(nix build --impure --no-link --print-out-paths \
   --no-update-lock-file --no-write-lock-file \

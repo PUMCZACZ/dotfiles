@@ -1,0 +1,67 @@
+// Zweryfikowane domyślne przepływy; niestandardowa automatyczna archiwizacja poza zakresem.
+// https://github.com/Fission-AI/OpenSpec/blob/main/docs/commands.md
+// https://github.com/Fission-AI/OpenSpec/blob/main/docs/concepts.md
+// https://github.github.com/spec-kit/quickstart.html
+// https://github.github.com/spec-kit/concepts/spec-persistence.html
+specification {
+  element person
+  element component
+  element store
+}
+
+model {
+  osUser = person 'Użytkownik: opisuje zmianę'
+  osPropose = component '/opsx:propose'
+  osArtifacts = store 'openspec/changes/<change>/: proposal.md, delta specs, design.md, tasks.md'
+  osReview = person 'Użytkownik: przegląda i akceptuje'
+  osApply = component '/opsx:apply: kod i odhaczanie zadań'
+  osCheck = component 'Testy i przegląd'
+  osArchive = person 'Użytkownik: osobno wywołuje /opsx:archive'
+  osSync = component 'Archiwizacja: oferuje synchronizację delt, jeśli potrzebna'
+  osSpecs = store 'openspec/specs/: aktualne uzgodnione zachowanie'
+  osHistory = store 'openspec/changes/archive/: zarchiwizowana zmiana'
+
+  osUser -> osPropose 'Opis pożądanej zmiany'
+  osPropose -> osArtifacts 'Zapisuje'
+  osArtifacts -> osReview 'Do przeglądu'
+  osReview -> osPropose 'Potrzebne poprawki'
+  osReview -> osApply 'Akceptacja'
+  osApply -> osCheck 'Implementacja gotowa do sprawdzenia'
+  osCheck -> osApply 'Błędy: popraw implementację'
+  osCheck -> osArchive 'Po weryfikacji: decyzja użytkownika, nie automat'
+  osArchive -> osSync 'Osobne polecenie, nie część apply'
+  osSync -> osSpecs 'Synchronizacja delt po decyzji użytkownika, jeśli potrzebna'
+  osSync -> osHistory 'Archiwizuje zmianę'
+
+  skUser = person 'Użytkownik: wybiera nową funkcję lub aktualizację istniejącej specyfikacji'
+  skConstitution = component '/speckit.constitution: zasady projektu, raz lub aktualizacja'
+  skSpecify = component '/speckit.specify'
+  skSpec = store 'specs/<feature>/spec.md: nowa lub aktualizowana specyfikacja'
+  skPlan = component '/speckit.plan: zapisuje plan.md'
+  skTasks = component '/speckit.tasks: zapisuje tasks.md'
+  skImplement = component '/speckit.implement'
+  skConverge = component '/speckit.converge: sprawdza kod względem spec/plan'
+  skArtifacts = store 'Trwałe artefakty funkcji: spec.md, plan.md, tasks.md'
+
+  skUser -> skConstitution 'Ustanawia lub aktualizuje zasady'
+  skConstitution -> skSpecify 'Zasady dla specyfikacji'
+  skUser -> skSpecify 'Wybiera zakres i wywołuje polecenie'
+  skSpecify -> skSpec 'Zapisuje: nowy folder lub living-spec'
+  skSpec -> skPlan 'Podstawa planu'
+  skPlan -> skTasks 'Podstawa zadań'
+  skTasks -> skImplement 'Zadania do wykonania'
+  skImplement -> skConverge 'Weryfikacja zgodności'
+  skConverge -> skImplement 'Luki: tworzy dodatkowe zadania, ponowna implementacja'
+  skConverge -> skArtifacts 'Zgodność: artefakty pozostają; brak obowiązkowego merge/archive'
+}
+
+views {
+  view openspec_current {
+    title 'OpenSpec — zweryfikowany przepływ domyślny'
+    include osUser, osPropose, osArtifacts, osReview, osApply, osCheck, osArchive, osSync, osSpecs, osHistory
+  }
+  view speckit_current {
+    title 'GitHub Spec Kit — zweryfikowany przepływ domyślny'
+    include skUser, skConstitution, skSpecify, skSpec, skPlan, skTasks, skImplement, skConverge, skArtifacts
+  }
+}

@@ -48,10 +48,6 @@ doctor_nix_owned_path() {
   esac
 }
 
-doctor_version_contains() {
-  "$1" --version 2>&1 | sed -n '1p' | grep -Fq -- "$2"
-}
-
 actual_macos=$(sw_vers -productVersion)
 if [ "$(uname -m)" = "$DOTFILES_SUPPORTED_ARCH" ] &&
   [ "${actual_macos%%.*}" = "$DOTFILES_SUPPORTED_MACOS_MAJOR" ] &&
@@ -150,7 +146,7 @@ for required_tool in go docker-mac-net-connect; do
   fi
 done
 
-for required_nix_tool in nvim rg fd; do
+for required_nix_tool in nvim rg fd pi agent-browser acpx; do
   if tool_path=$(/bin/zsh -lic 'whence -p -- "$1"' doctor-login "$required_nix_tool" 2>/dev/null); then
     doctor_status "tool-$required_nix_tool" PASS "$tool_path"
   else
@@ -158,134 +154,10 @@ for required_nix_tool in nvim rg fd; do
   fi
 done
 
-firstmate_inventory=''
-# shellcheck disable=SC2016 # Nix ${profileUser} interpolation must remain literal.
-if dotfiles_load_nix && firstmate_inventory=$(nix eval --impure --raw --no-write-lock-file --expr '
-  let
-    flake = builtins.getFlake "path:'"$DOTFILES_REPO_ROOT"'";
-    profileUser = builtins.getEnv "DOTFILES_USER";
-  in
-    flake.darwinConfigurations.macos.config.home-manager.users.${profileUser}.dotfiles.firstmate.desiredInventory
-' 2>/dev/null); then
-  doctor_status fm-inventory PASS "deklaratywny inventory jest dostępny"
+if gh_path=$(doctor_command_path gh) && doctor_nix_owned_path "$gh_path"; then
+  doctor_status owner-gh PASS "$gh_path należy do profilu Nix"
 else
-  doctor_status fm-inventory FAIL "nie można odczytać inventory Firstmate" "Sprawdź ewaluację modules/home/agents.nix"
-fi
-
-while IFS="$(printf '\t')" read -r component expected_version; do
-  [ -n "$component" ] || continue
-  case $component in
-    pi-coding-agent) component_command=pi ;;
-    firstmate-snapshot|chrome-devtools-mcp|firstmate-pi) continue ;;
-    *) component_command=$component ;;
-  esac
-  if component_path=$(doctor_command_path "$component_command") && \
-    doctor_version_contains "$component_path" "$expected_version"; then
-    doctor_status "fm-$component_command" PASS "$component_path version=$expected_version"
-  else
-    doctor_status "fm-$component_command" FAIL "brak albo wersja inna niż $expected_version" "Aktywuj przypięty profil agentów po zatwierdzonym preview"
-  fi
-done <<EOF
-$firstmate_inventory
-EOF
-
-for migrated_tool in gh herdr; do
-  if migrated_path=$(doctor_command_path "$migrated_tool") && doctor_nix_owned_path "$migrated_path"; then
-    doctor_status "owner-$migrated_tool" PASS "$migrated_path należy do profilu Nix"
-  else
-    doctor_status "owner-$migrated_tool" FAIL "${migrated_path:-absent} nie należy do profilu Nix" "Usuń poprzedniego ownera wyłącznie zatwierdzoną migracją Homebrew"
-  fi
-done
-
-if herdr_path=$(doctor_command_path herdr) && herdr_json=$($herdr_path status --json 2>/dev/null); then
-  herdr_summary=$(printf '%s' "$herdr_json" | python3 -c '
-import json, sys
-s = json.load(sys.stdin).get("server") or {}
-ok = (not s.get("running")) or (
-    tuple(map(int, str(s.get("version", "0.0.0")).split(".")[:3])) >= (0, 8, 0)
-    and int(s.get("protocol", 0)) >= 16
-    and s.get("compatible") is True
-    and s.get("restart_needed") is False)
-print("{}|running={} version={} protocol={} compatible={} restart_needed={}".format(
-    "PASS" if ok else "FAIL", str(s.get("running", False)).lower(),
-    s.get("version", "unknown"), s.get("protocol", "unknown"),
-    str(s.get("compatible", False)).lower(), str(s.get("restart_needed", False)).lower()))
-' 2>/dev/null || printf 'FAIL|nie można sparsować statusu')
-  herdr_result=${herdr_summary%%|*}
-  herdr_message=${herdr_summary#*|}
-  if printf '%s' "$herdr_message" | grep -q 'running=false'; then
-    doctor_status herdr-server MANUAL "$herdr_message" "Uruchom Herdr ręcznie przed runtime smoke"
-  else
-    doctor_status herdr-server "$herdr_result" "$herdr_message" "Zrestartuj kompatybilny Herdr przed uruchomieniem taska"
-  fi
-else
-  doctor_status herdr-server MANUAL "serwer Herdr nie raportuje statusu" "Uruchom Herdr ręcznie przed runtime smoke"
-fi
-
-firstmate_launcher=$(doctor_command_path firstmate-pi || true)
-if [ -n "$firstmate_launcher" ] && doctor_nix_owned_path "$firstmate_launcher"; then
-  launcher_root=$(sed -n 's/^[[:space:]]*fm_root=\([^[:space:]]*\)$/\1/p' "$firstmate_launcher" | head -1)
-  launcher_mcp=$(sed -n 's/^[[:space:]]*export CHROME_DEVTOOLS_AXI_MCP_PATH=\([^[:space:]]*\)$/\1/p' "$firstmate_launcher" | head -1)
-  # shellcheck disable=SC2016 # Match the launcher's literal $PATH, not the current shell value.
-  launcher_runtime_path=$(sed -n 's/^export PATH="\(.*\):\$PATH"$/\1/p' "$firstmate_launcher" | head -1)
-  if [ -d "$launcher_root" ] && [ -f "$launcher_root/.pi/extensions/fm-calm.ts" ] && \
-    [ -f "$launcher_root/.pi/extensions/fm-primary-turnend-guard.ts" ] && \
-    [ -f "$launcher_root/.pi/extensions/fm-primary-pi-watch.ts" ]; then
-    doctor_status fm-root PASS "$launcher_root z trzema przypiętymi rozszerzeniami"
-  else
-    doctor_status fm-root FAIL "launcher nie wskazuje kompletnego immutable root" "Przebuduj packages/agents/default.nix"
-  fi
-  case $launcher_mcp in
-    /nix/store/*/lib/chrome-devtools-mcp/build/src/bin/chrome-devtools-mcp.js)
-      if [ -f "$launcher_mcp" ]; then
-        doctor_status fm-mcp PASS "$launcher_mcp"
-      else
-        doctor_status fm-mcp FAIL "przypięty MCP nie istnieje" "Przebuduj chrome-devtools-mcp"
-      fi
-      ;;
-    *) doctor_status fm-mcp FAIL "launcher nie ma przypiętego MCP" "Nie używaj fallbacku @latest" ;;
-  esac
-
-  fm_doctor_tmp=$(mktemp -d "${TMPDIR:-/tmp}/firstmate-doctor.XXXXXX")
-  if HOME="$fm_doctor_tmp/user" XDG_DATA_HOME="$fm_doctor_tmp/data" PI_OFFLINE=1 \
-    "$firstmate_launcher" --list-models >/dev/null 2>&1; then
-    doctor_status fm-pi-load PASS "offline allowlista rozszerzeń Pi ładuje się poprawnie"
-  else
-    doctor_status fm-pi-load FAIL "offline load rozszerzeń Pi nie przeszedł" "Uruchom tests/firstmate-toolchain-fixture.sh"
-  fi
-  if [ -n "$launcher_runtime_path" ] && \
-    bootstrap_output=$(HOME="$fm_doctor_tmp/user" FM_HOME="$fm_doctor_tmp/home" \
-      FM_ROOT_OVERRIDE="$launcher_root" FM_BACKEND=herdr FM_BOOTSTRAP_DETECT_ONLY=1 \
-      FM_BOOTSTRAP_NETWORK=skip PATH="$launcher_runtime_path:/usr/bin:/bin" \
-      "$launcher_root/bin/fm-bootstrap.sh" 2>&1) && \
-    ! printf '%s\n' "$bootstrap_output" | grep -q '^MISSING'; then
-    doctor_status fm-bootstrap PASS "detect-only nie raportuje MISSING"
-  else
-    doctor_status fm-bootstrap FAIL "detect-only nie przeszedł" "Sprawdź closure PATH i minima toolchainu"
-  fi
-  rm -Rf "$fm_doctor_tmp"
-else
-  doctor_status firstmate FAIL "firstmate-pi nie należy do aktywnego profilu Nix" "Aktywuj konfigurację po zatwierdzonym preview"
-fi
-
-firstmate_home=${FM_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/firstmate}
-if [ -L "$firstmate_home" ]; then
-  firstmate_resolved=$(python3 - "$firstmate_home" <<'PY' 2>/dev/null || true
-import os
-import sys
-print(os.path.realpath(sys.argv[1]))
-PY
-  )
-  case $firstmate_resolved in
-    /nix/store/*) doctor_status fm-home FAIL "$firstmate_home wskazuje do Nix store" "Przenieś stan dopiero po osobnej zgodzie" ;;
-    *) doctor_status fm-home MANUAL "$firstmate_home jest symlinkiem" "Potwierdź prywatnego ownera i zapisywalny target" ;;
-  esac
-elif [ -d "$firstmate_home" ] && [ -w "$firstmate_home" ]; then
-  doctor_status fm-home PASS "$firstmate_home jest lokalny i zapisywalny"
-elif [ ! -e "$firstmate_home" ]; then
-  doctor_status fm-home MANUAL "$firstmate_home jeszcze nie istnieje" "Pierwszy świadomy start firstmate-pi utworzy prywatny home"
-else
-  doctor_status fm-home FAIL "$firstmate_home nie jest bezpiecznym zapisywalnym katalogiem" "Nie naprawiaj ani nie usuwaj automatycznie"
+  doctor_status owner-gh FAIL "${gh_path:-absent} nie należy do profilu Nix" "Sprawdź aktywną generację Home Managera"
 fi
 
 if gh_path=$(doctor_command_path gh) && $gh_path auth status --active >/dev/null 2>&1; then
@@ -309,10 +181,10 @@ else
 fi
 
 service_state=$(launchctl print "gui/$(id -u)" 2>/dev/null || true)
-if printf '%s\n' "$service_state" | grep -Eq 'docker-mac-net-connect|herdr'; then
-  doctor_status autostart FAIL "Herdr albo docker-mac-net-connect ma wpis launchd" "Usuń autostart; oba narzędzia mają być uruchamiane ręcznie"
+if printf '%s\n' "$service_state" | grep -Fq 'docker-mac-net-connect'; then
+  doctor_status autostart FAIL "docker-mac-net-connect ma wpis launchd" "Uruchamiaj narzędzie ręcznie"
 else
-  doctor_status autostart PASS "brak launchd dla Herdr i docker-mac-net-connect"
+  doctor_status autostart PASS "brak launchd dla docker-mac-net-connect"
 fi
 
 if shell_migration_login_is_clean && shell_state=$(/bin/zsh -lic '
@@ -335,15 +207,6 @@ if [ -f "$nix_user_path_file" ] && [ ! -L "$nix_user_path_file" ] &&
   doctor_status nix-user-path PASS "$nix_user_path_file jest zwykłym plikiem dla path_helper"
 else
   doctor_status nix-user-path FAIL "path_helper nie widzi profilu użytkownika Nix" "Wykonaj check i switch"
-fi
-
-wezterm_config="$HOME/.config/wezterm/wezterm.lua"
-if [ -L "$wezterm_config" ] && [ -f "$wezterm_config" ] &&
-  grep -Fq 'config.color_scheme = "rose-pine-moon"' "$wezterm_config" &&
-  grep -Fq 'config.font = wezterm.font("JetBrainsMono Nerd Font")' "$wezterm_config"; then
-  doctor_status wezterm PASS "$wezterm_config jest zarządzany przez Home Manager"
-else
-  doctor_status wezterm FAIL "brak aktywnego zarządzanego configu" "Wykonaj check i switch"
 fi
 
 nvim_init="$HOME/.config/nvim/init.lua"

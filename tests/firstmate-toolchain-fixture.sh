@@ -37,32 +37,6 @@ build_package() {
     "$flake_ref#$1"
 }
 
-expected='pi-coding-agent	1.0.2
-firstmate-snapshot	76355e20b4f44d968ca43c14e1bb21c100ac90d7
-herdr	0.8.0
-pi-observational-memory	78a1efcfdd46332253fb289724f05b26dfc7769e
-pi-herdr-interactive-subagents	3.7.2-herdr.1
-treehouse	2.1.1
-no-mistakes	1.46.0
-gh-axi	0.1.30
-chrome-devtools-axi	0.1.29
-lavish-axi	0.1.50
-tasks-axi	0.2.5
-quota-axi	0.1.21
-chrome-devtools-mcp	1.7.0
-agent-browser	0.27.0
-firstmate-pi	76355e20b4f44d968ca43c14e1bb21c100ac90d7'
-
-# shellcheck disable=SC2016 # Nix ${profileUser} interpolation must remain literal.
-inventory=$(nix eval --impure --raw --no-update-lock-file --no-write-lock-file --expr '
-  let
-    flake = builtins.getFlake "'"$flake_ref"'";
-    profileUser = builtins.getEnv "DOTFILES_USER";
-  in
-    flake.darwinConfigurations.macos.config.home-manager.users.${profileUser}.dotfiles.firstmate.desiredInventory
-') || fail 'declarative Firstmate inventory is unavailable'
-[ "$inventory" = "$expected" ] || fail 'declarative Firstmate inventory differs from the pinned contract'
-
 for source_file in \
   "$flake_root/packages/agents/default.nix" \
   "$flake_root/packages/agents/mk-pnpm-cli.nix" \
@@ -84,7 +58,23 @@ grep -Fq 'fm-primary-turnend-guard.ts' "$flake_root/packages/agents/default.nix"
 grep -Fq 'fm-primary-pi-watch.ts' "$flake_root/packages/agents/default.nix" \
   || fail 'Firstmate watcher is absent from launcher allowlist'
 
-for attr in pi firstmate herdr treehouse no-mistakes gh-axi chrome-devtools-axi lavish-axi tasks-axi quota-axi chrome-devtools-mcp agent-browser firstmate-pi; do
+# shellcheck disable=SC2016 # Keep the Nix profile interpolation literal.
+spec_kit_managed=$(nix eval --impure --json --no-update-lock-file --no-write-lock-file --expr '
+  let
+    flake = builtins.getFlake "'"$flake_ref"'";
+    profileUser = builtins.getEnv "DOTFILES_USER";
+    packages = flake.darwinConfigurations.macos.config.home-manager.users.${profileUser}.home.packages;
+  in
+    builtins.any (package: package.outPath == flake.packages.aarch64-darwin.spec-kit.outPath) packages
+') || fail 'Spec Kit Home Manager membership is unavailable'
+[ "$spec_kit_managed" = false ] || fail 'Spec Kit is installed by Home Manager'
+spec_kit_path=$(build_package spec-kit) || fail 'Spec Kit failed to build'
+spec_kit_version=$("$spec_kit_path/bin/specify" version) || fail 'Spec Kit version command failed'
+printf '%s\n' "$spec_kit_version" | grep 'CLI Version' | grep -Fq '0.12.14' \
+  || fail 'Spec Kit version differs from the pinned contract'
+"$spec_kit_path/bin/specify" --help >/dev/null || fail 'Spec Kit help command failed'
+
+for attr in pi firstmate herdr treehouse no-mistakes gh-axi chrome-devtools-axi lavish-axi tasks-axi quota-axi acpx backpass chrome-devtools-mcp agent-browser firstmate-pi; do
   out=$(build_package "$attr") || fail "package failed to build: $attr"
   [ -d "$out" ] || fail "package output is not a directory: $attr"
 done
