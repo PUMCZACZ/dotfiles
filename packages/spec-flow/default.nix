@@ -1,7 +1,10 @@
 { pkgs }:
+let
+  version = pkgs.lib.strings.fileContents ./src/VERSION;
+in
 pkgs.stdenvNoCC.mkDerivation {
   pname = "spec-flow";
-  version = "2.0.0-local";
+  inherit version;
 
   src = ./src;
 
@@ -25,7 +28,7 @@ pkgs.stdenvNoCC.mkDerivation {
     runHook preInstall
     root="$out/share/spec-flow"
     mkdir -p "$root/skill/scripts" "$root/skill/references" "$root/commands"
-    cp SKILL.md INSTALL.md DESCRIPTION.md "$root/skill/"
+    cp SKILL.md INSTALL.md DESCRIPTION.md VERSION CHANGELOG.md "$root/skill/"
     cp scripts/*.sh scripts/*.py "$root/skill/scripts/"
     chmod +x "$root/skill/scripts/"*.sh "$root/skill/scripts/"*.py
     cp references/* "$root/skill/references/"
@@ -52,6 +55,14 @@ pkgs.stdenvNoCC.mkDerivation {
     test -x "$root/skill/scripts/rules.py"
     test -f "$root/skill/references/rules.md"
     test -x "$root/skill/scripts/feature_map.py"
+    test -x "$root/skill/scripts/decisions.py"
+    test -x "$root/skill/scripts/test_catches.py"
+    test -x "$root/skill/scripts/tasks.py"
+    test -x "$root/skill/scripts/upgrade.py"
+    test "$(cat "$root/skill/VERSION")" = "${version}"
+    grep -q "^## ${version}" "$root/skill/CHANGELOG.md"
+    test -f "$root/skill/references/tasks.md"
+    test -f "$root/skill/references/decisions.md"
     test -f "$root/skill/references/feature-map.md"
     test "$(find "$root/skill/entrypoints" -name '*.yml' | wc -l)" -ge 4
     grep -q '${pkgs.ast-grep}/bin/ast-grep' "$root/skill/scripts/rules.py"

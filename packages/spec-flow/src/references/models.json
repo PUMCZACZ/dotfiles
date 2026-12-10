@@ -72,6 +72,18 @@
       "high": "fast"
     }
   },
+  "sizes": {
+    "S": "fast",
+    "M": "balanced",
+    "L": "balanced",
+    "XL": "strong"
+  },
+  "pin": {},
+  "sizeFloor": {
+    "light": "fast",
+    "medium": "fast",
+    "high": "balanced"
+  },
   "providers": {
     "antigravity": {
       "fast": {

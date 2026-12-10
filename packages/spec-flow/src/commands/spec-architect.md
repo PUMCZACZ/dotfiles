@@ -24,8 +24,9 @@ In `notes/03-architect.md` (`## Work`):
    - Enforce **1 responsibility per class/action**.
    - Re-pin rules for the final footprint: `pin_rules <every path in Code Shape>`, then obey every rule in `## Rules` (never bundle 5 unrelated methods into one `Service`). Name the rule ids a step must respect next to that step. Name the feature-map section this ticket changes (or the new one it adds) so close can update it.
 3. **Before → After Flow:** Clear step-by-step flow of how the feature works before vs after.
-4. **Decision Points (max 3–5):** Only genuine product/architecture choices where two reasonable options exist. Routine defaults go into **Default Assumptions**.
-5. **Gate Table:** Concrete verification commands (`commands.singleTest`, `commands.verify`, `commands.lint`, and any `gatePlaces` from `config.json`).
+4. **Decision Points (max 3–5):** Only genuine product/architecture choices where two reasonable options exist. Run `decision_find <key words> --path <affected path>` for each first (`references/decisions.md`): a decided answer becomes a **Default Assumption** citing its id (`#D-n`), an open one is not asked again. Routine defaults go into **Default Assumptions** and into the ledger (`decision_add ... agent <scope>`).
+5. **Steps become tasks:** Write every step as a task file (`references/tasks.md`): `task_add "<title>" <S|M|L|XL> [--needs T1] [--decision D-3] [--waits D-4] --proof <test> -- <files...>`. One goal per task, its files, the ledger ids it relies on (`--decision`), open questions it cannot start without (`--waits`). Size by reasoning, not file count (`references/tasks.md`): a feature from existing patterns is `M` even across many files; `XL` only for genuinely new or risky design. Pin one task with `--model` only when it is harder than its size says. Run `task_lint` and fix every error. Tasks that change the same file get a `--needs` between them.
+6. **Gate Table:** Concrete verification commands (`commands.singleTest`, `commands.verify`, `commands.lint`, and any `gatePlaces` from `config.json`).
 
 ### Critic Pass (Before Owner Sees Brief, if `level != light`)
 - Run 1 fresh `critic` (`resolve_model critic auto "$LEVEL" env`) with `references/critic.md`.
@@ -36,7 +37,7 @@ In `notes/03-architect.md` (`## Work`):
 1. Write `$TDIR/brief.json` following `references/decision-briefs.md` (Goal Anchor, Before/After flow, Code Shape + Steps, max 3–5 Decision Cards with concrete examples, and Default Assumptions).
 2. Run `render_brief` (from `flow.sh`) to generate `$TDIR/brief.html` and auto-open it in the browser.
 3. In chat, give a short 3-line pointer: link to `brief.html` (`file://...`), summary of how many decisions await, and tell the owner they can pick options in the browser and click **"Kopiuj odpowiedzi dla agenta"** to paste back here.
-4. When the owner replies, record their choices into `## Clarify`, `summary.md` (`## Decisions`), and update `buildMode` if they toggled it in the brief.
+4. When the owner replies, record their choices into `## Clarify`, `summary.md` (`## Decisions`) and the ledger (`decision_add "<question>" "<pick>" "<why>" owner <scope globs>`, or `decision_answer D-n` for an open one), use the ledger ids (`#D-n`) in the tasks (`task_add --decision`; for a task created before the answer, edit its `decisions:`/`waits:` and run `task_plan`), and update `buildMode` if they toggled it in the brief.
 
 ### Feedback
-Write `## Code Shape` and `## Plan` (step-by-step checklist + Gate table) in `spec.md`, update `summary.md` (`## How`, `## Decisions`), and log `feedback written`.
+Write `## Code Shape` in `spec.md`, make sure `## Plan` has the task block (`task_plan`) and add the Gate table below it, update `summary.md` (`## How`, `## Decisions`), and log `feedback written`.

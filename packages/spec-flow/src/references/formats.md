@@ -10,6 +10,8 @@ All spec-flow working files live inside `<repo>/.spec-flow/`, excluded from Git 
 │   ├── config.json                   # per-repo settings, commands, model overrides
 │   ├── board.md                      # local Kanban summary across tickets in this repo
 │   ├── feature-map.md                # what a user can do + generated entry points (references/feature-map.md)
+│   ├── decisions.jsonl               # decision ledger: D-n choices, open questions, cites (references/decisions.md)
+│   ├── telemetry/                    # test-catches.jsonl + test-state.json from run_tests (references/decisions.md)
 │   ├── entrypoints/<id>.yml          # optional repo ast-grep entry-point rules
 │   ├── rules/
 │   │   ├── <id>.md                   # one scoped rule per file (references/rules.md)
@@ -20,6 +22,8 @@ All spec-flow working files live inside `<repo>/.spec-flow/`, excluded from Git 
 │           ├── summary.md            # Owner-facing current status & decisions
 │           ├── brief.json            # Structured data for visual brief
 │           ├── brief.html            # Rendered self-contained interactive HTML brief
+│           ├── tasks/
+│           │   └── T<n>-<slug>.md    # one step = one task file (references/tasks.md)
 │           └── notes/
 │               ├── 01-analyst.md
 │               ├── 02-researcher.md
@@ -36,6 +40,7 @@ All spec-flow working files live inside `<repo>/.spec-flow/`, excluded from Git 
 
 ```json
 {
+  "specFlowVersion": "2.1.0",
   "idPrefix": "CP",
   "baseBranch": "main",
   "provider": "auto",
@@ -57,8 +62,8 @@ All spec-flow working files live inside `<repo>/.spec-flow/`, excluded from Git 
     "enabled": true
   },
   "commands": {
-    "singleTest": "php artisan test --filter=",
-    "verify": "php artisan test",
+    "singleTest": "php artisan test --log-junit {junit} --filter=",
+    "verify": "php artisan test --log-junit {junit}",
     "lint": "./vendor/bin/pint --test"
   },
   "gatePlaces": [
@@ -68,7 +73,7 @@ All spec-flow working files live inside `<repo>/.spec-flow/`, excluded from Git 
 }
 ```
 
-`paths.rulesDir` is optional (default `.spec-flow/rules`); so are `paths.featureMap` (default `.spec-flow/feature-map.md`) and `featureMap.entrypoints` (preset ids to run; default all, see `references/feature-map.md`). Rules are files, not config: see `references/rules.md`. A legacy `brownfield.rules` array still loads as global rules until `rules_migrate` moves it.
+`paths.rulesDir` is optional (default `.spec-flow/rules`); so are `paths.decisions` (default `.spec-flow/decisions.jsonl`), `paths.telemetry` (default `.spec-flow/telemetry`), `commands.junitReport` (only for runners that cannot take `{junit}`, see `references/decisions.md`), `paths.featureMap` (default `.spec-flow/feature-map.md`) and `featureMap.entrypoints` (preset ids to run; default all, see `references/feature-map.md`). Rules are files, not config: see `references/rules.md`. A legacy `brownfield.rules` array still loads as global rules until `rules_migrate` moves it.
 
 ## `spec.md` Frontmatter & Sections
 
@@ -84,6 +89,7 @@ rigor: pragmatic
 buildMode: step-by-step
 branch: feat/webhook-retry
 repo: CallPage
+flowVersion: 2.1.0
 created: 2026-12-07
 updated: 2026-12-07
 ---
@@ -104,6 +110,10 @@ updated: 2026-12-07
 ## Code Shape
 
 ## Plan
+<!-- tasks -->
+- [x] T1 — DispatchWebhookJob + proof test (S · #D-1)
+- [ ] T2 — RetryPolicy value object (M · #D-3 · needs T1 · waits #D-4)
+<!-- /tasks -->
 
 ## Log
 ```

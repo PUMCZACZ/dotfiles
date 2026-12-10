@@ -33,6 +33,15 @@ export default function(pi) {
     assert.match((await tools.ask_user.execute("id", params, undefined, undefined, context)).content[0].text, /cancelled/);
     context.hasUI = false;
     assert.equal((await tools.ask_user.execute("id", params, undefined, undefined, context)).isError, true);
+    const fs = await import("node:fs");
+    fs.mkdirSync("FIXTURE/.spec-flow", { recursive: true });
+    fs.writeFileSync("FIXTURE/.spec-flow/config.json", "{}");
+    context.cwd = "FIXTURE/src";
+    fs.mkdirSync(context.cwd, { recursive: true });
+    const recorded = await tools.ask_user.execute("id", params, undefined, undefined, context);
+    assert.equal(recorded.isError, undefined, JSON.stringify(recorded));
+    assert.match(recorded.content[0].text, /open decision D-1/);
+    assert.match(fs.readFileSync("FIXTURE/.spec-flow/decisions.jsonl", "utf8"), /"question": "Choose", "options": \["A", "B"\]/);
     ctx.ui.notify("CODE_INTELLIGENCE_PASS", "info");
   }});
 }
@@ -41,10 +50,10 @@ python3 - "$fixture/probe.ts" "$root" "$fixture" <<'PY'
 import pathlib, sys
 p = pathlib.Path(sys.argv[1]); s = p.read_text(); s = s.replace('CODE_SEARCH', sys.argv[2] + '/home/pi/extensions/code-search.ts').replace('ASK_USER', sys.argv[2] + '/home/pi/extensions/ask-user.ts').replace('FIXTURE', sys.argv[3]); p.write_text(s)
 PY
-python3 - "$fixture" <<'PYTEST'
+python3 - "$fixture" "$root/packages/spec-flow/src/scripts/decisions.py" <<'PYTEST'
 import json, os, subprocess, sys
 root = sys.argv[1]
-env = dict(os.environ, HOME=root, PI_CODING_AGENT_DIR=root + '/agent', PI_OFFLINE='1')
+env = dict(os.environ, HOME=root, PI_CODING_AGENT_DIR=root + '/agent', PI_OFFLINE='1', SPEC_FLOW_DECISIONS=sys.argv[2])
 p = subprocess.Popen(['pi', '--no-extensions', '--extension', root + '/probe.ts', '--no-skills', '--no-prompt-templates', '--no-themes', '--no-context-files', '--mode', 'rpc', '--no-session'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
 import select, time
 p.stdin.write(json.dumps({'type': 'prompt', 'message': '/code-intelligence-test'}) + '\n'); p.stdin.flush()

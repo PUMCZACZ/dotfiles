@@ -16,4 +16,4 @@ Runs a fresh read-only critic on the current actor's note (or code diff for `dev
    - **Reachability Rule:** Every edge case MUST trace a concrete path from an entry point (`path:line`). No theoretical/unreachable noise.
    - **Rigor `$RIGOR`:** Match `pragmatic` / `standard` / `strict` boundaries.
    - **Code Shape & Goal Anchor:** Verify single responsibility and alignment with `## Goal Anchor`.
-5. Settle findings in `## Critique` (fix valid issues, refuse unreachable ones with `not reachable: <guard path:line>`, or ask owner if a decision is needed).
+5. Settle findings in `## Critique` (fix valid issues, refuse unreachable ones with `not reachable: <guard path:line>`, or ask owner if a decision is needed: `decision_find` first, `decision_ask` in `autopilot`). When a finding traces to a cited decision rather than to the code applying it, `decision_refute D-n "<finding, path:line>"`.

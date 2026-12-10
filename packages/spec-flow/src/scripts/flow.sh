@@ -51,6 +51,7 @@ init_repo() {
     [ -n "$prefix" ] || prefix="PRJ"
     cat > "$CONFIG" <<EOF
 {
+  "specFlowVersion": "$(spec_version)",
   "idPrefix": "$prefix",
   "baseBranch": "main",
   "provider": "auto",
@@ -123,14 +124,30 @@ hook() {
 
 spec_check() {
   if [ -f "$CONFIG" ] && [ -f "$BOARD" ]; then
-    return 0
+    spec_version_check
+    return
   fi
   echo "Workspace not initialized (.spec-flow/config.json or board.md missing). Run init_repo or /spec-board init." >&2
   return 1
 }
 
-resolve_model() { # $1 = role, $2 = provider (optional), $3 = level (optional), $4 = format (json|env|text)
-  local role="$1" prov="${2:-}" lvl="${3:-}" fmt="${4:-text}"
+# --- versions: installed skill vs this repo's workspace ------------------------
+
+spec_version() { printf '%s\n' "$(tr -d '[:space:]' < "$SKILL_DIR/VERSION")"; }
+
+_flow_upgrade() {
+  if [ -n "${SPEC_FLOW_SOURCE_VERSION:-}" ]; then
+    set -- --source "$SPEC_FLOW_SOURCE_VERSION" "$@"
+  fi
+  python3 "$SKILL_DIR/scripts/upgrade.py" --skill "$SKILL_DIR" --repo "$REPO" --config "$CONFIG" \
+    --rules-dir "$(rules_dir)" "$@"
+}
+
+spec_version_check() { _flow_upgrade check --stamp; }  # fails when the installed skill is older than the workspace
+spec_upgrade() { _flow_upgrade upgrade "$@"; }        # dry run; --apply runs pending workspace migrations
+
+resolve_model() { # $1 = role, $2 = provider, $3 = level, $4 = format (json|env|text), $5 = task size (S|M|L|XL), $6 = task pin (tier or model), $7 = task effort
+  local role="$1" prov="${2:-}" lvl="${3:-}" fmt="${4:-text}" size="${5:-}" tier="${6:-}" effort="${7:-}"
   if [ -z "$prov" ]; then
     prov=$(cfg_get "provider" "auto")
   fi
@@ -142,6 +159,9 @@ resolve_model() { # $1 = role, $2 = provider (optional), $3 = level (optional), 
     --provider "$prov" \
     --level "$lvl" \
     --repo-config "$CONFIG" \
+    --size "$size" \
+    --tier "$tier" \
+    --effort "$effort" \
     --format "$fmt"
 }
 
@@ -410,6 +430,123 @@ _flow_feature_map() {
 feature_map_sync()  { _flow_feature_map sync; }   # regenerates the Entry points block with ast-grep
 feature_map_check() { _flow_feature_map check; }  # stale paths under Features, entry points no feature names
 
+# --- decision ledger: one id per choice, cited by steps, escalated when missing -
+
+decisions_path() {
+  local f
+  f=$(cfg_get "paths.decisions" "")
+  [ -n "$f" ] || f="$SPEC_DIR/decisions.jsonl"
+  case "$f" in
+    /*) ;;
+    *) f="$REPO/$f" ;;
+  esac
+  printf '%s\n' "$f"
+}
+
+_flow_decisions() { python3 "$SKILL_DIR/scripts/decisions.py" --file "$(decisions_path)" "$@"; }
+
+decision_find()   { _flow_decisions find "$@"; }    # [terms...] [--path P]: decided answers first; exit 1 = no answer
+decision_add() { # $1 = question, $2 = pick, $3 = why, $4 = source (agent|owner), rest = scope globs
+  local q="$1" p="$2" w="${3:-}" src="${4:-agent}"
+  [ "$#" -ge 4 ] && shift 4 || shift "$#"
+  _flow_decisions add --question "$q" --pick "$p" --why "$w" --source "$src" --ticket "${ID:-}" -- "$@"
+}
+decision_ask() { # $1 = question, rest = options; records an open question for the owner, prints its id
+  local q="$1"
+  shift
+  _flow_decisions ask --question "$q" --ticket "${ID:-}" -- "$@"
+}
+decision_answer() { _flow_decisions answer "$1" --pick "$2" --why "${3:-}" --source "${4:-owner}"; }
+decision_cite()   { local w="$1"; shift; _flow_decisions cite "$@" --ticket "${ID:-}" --where "$w"; }  # $1 = where (step N), rest = D-ids
+decision_refute() { _flow_decisions refute "$1" --why "$2" --ticket "${ID:-}"; }
+decision_confirm()   { _flow_decisions confirm "$1"; }
+decision_supersede() { _flow_decisions supersede "$1" --by "$2"; }
+decision_review() { _flow_decisions review "$@"; }  # owner's queue: open, refuted, agent decisions others rely on
+decision_list()   { _flow_decisions list "$@"; }
+decision_show()   { _flow_decisions show "$1"; }
+
+# --- tasks: each plan step as a small file a fresh agent can finish -----------
+
+_flow_tasks() {
+  [ -n "${TDIR:-}" ] || { echo "no ticket directory: run resolve_spec first" >&2; return 1; }
+  python3 "$SKILL_DIR/scripts/tasks.py" --tdir "$TDIR" --spec "$SPEC" --ledger "$(decisions_path)" \
+    --rules-dir "$(rules_dir)" --config "$CONFIG" "$@"
+}
+
+task_add() { # $1 = title, $2 = size (S|M|L|XL), then [--needs T1] [--decision D-3] [--waits D-4] [--proof path] [--goal text] -- files...
+  local title="$1" size="$2" out
+  shift 2
+  out=$(_flow_tasks add --ticket "$ID" --title "$title" --size "$size" "$@") || return 1
+  printf '%s\n' "${out%%	*}"
+  task_plan >/dev/null
+}
+task_list()  { _flow_tasks list; }
+task_ready() { _flow_tasks ready; }   # tasks whose needs are done and waits decided; exit 1 = none
+task_path()  { _flow_tasks path "$1"; }
+task_set()   { _flow_tasks set "$1" "$2" --why "${3:-}" && task_plan >/dev/null; }  # $1 = T-id, $2 = todo|doing|blocked|done
+task_plan()  { _flow_tasks plan; }   # mirrors tasks into ## Plan of spec.md
+task_lint()  { _flow_tasks lint; }
+task_model() { # $1 = T-id, $2 = format (env default): developer model from the task's model:/effort:, else pins, else its size
+  local file size tier effort
+  file=$(task_path "$1") || return 1
+  size=$(sed -n 's/^size: *//p' "$file" | head -1)
+  tier=$(sed -n 's/^model: *//p' "$file" | head -1)
+  effort=$(sed -n 's/^effort: *//p' "$file" | head -1)
+  resolve_model developer auto "${LEVEL:-}" "${2:-env}" "$size" "$tier" "$effort"
+}
+
+# --- test telemetry: which tests stop agents from breaking things -------------
+
+telemetry_dir() {
+  local d
+  d=$(cfg_get "paths.telemetry" "")
+  [ -n "$d" ] || d="$SPEC_DIR/telemetry"
+  case "$d" in
+    /*) ;;
+    *) d="$REPO/$d" ;;
+  esac
+  printf '%s\n' "$d"
+}
+
+_flow_tests() { python3 "$SKILL_DIR/scripts/test_catches.py" --dir "$(telemetry_dir)" "$@"; }
+
+run_tests() { # $1 = single|verify (default verify), $2 = filter appended to commands.singleTest; returns the test command's exit code
+  local kind="${1:-verify}" filter="${2:-}" key cmd tree report tmp_report="" rc=0
+  case "$kind" in
+    single) key=singleTest ;;
+    verify) key=verify ;;
+    *) echo "run_tests: use single or verify" >&2; return 2 ;;
+  esac
+  cmd=$(cfg_get "commands.$key" "")
+  [ -n "$cmd" ] || { echo "run_tests: commands.$key is not set in $CONFIG" >&2; return 2; }
+  [ "$kind" = single ] && cmd="$cmd$filter"
+  tree=$(snap) || return 2
+  case "$cmd" in
+    *'{junit}'*)
+      tmp_report=$(mktemp "${TMPDIR:-/tmp}/spec-flow-junit.XXXXXX")
+      report="$tmp_report"
+      cmd=$(printf '%s' "$cmd" | sed "s|{junit}|$report|g")
+      ;;
+    *)
+      report=$(cfg_get "commands.junitReport" "")
+      [ -z "$report" ] || case "$report" in /*) ;; *) report="$REPO/$report" ;; esac
+      [ -z "$report" ] || rm -f "$report"
+      ;;
+  esac
+  (cd "$REPO" && eval "$cmd") || rc=$?
+  if [ -n "$report" ] && [ -s "$report" ]; then
+    _flow_tests observe "$report" --tree "$tree" --repo "$REPO" --tdir "${TDIR:-}" --ticket "${ID:-}" || true
+  else
+    echo "telemetry: no JUnit report (put {junit} in commands.$key or set commands.junitReport); nothing recorded" >&2
+  fi
+  [ -z "$tmp_report" ] || rm -f "$tmp_report"
+  return "$rc"
+}
+
+test_catch() { local step="$1"; shift; _flow_tests catch "$@" --ticket "${ID:-}" --step "$step"; }  # manual: $1 = step, rest = test ids
+test_flaky() { _flow_tests flaky "$@" --ticket "${ID:-}"; }
+test_rank() { _flow_tests rank "$@"; }
+
 # --- ticket lifecycle & resolution -------------------------------------------
 
 next_ticket_id() {
@@ -481,6 +618,7 @@ rigor: $RIGOR
 buildMode: $BUILD_MODE
 branch: $BRANCH
 repo: $REPO_NAME
+flowVersion: $(spec_version)
 created: $TODAY
 updated: $TODAY
 ---

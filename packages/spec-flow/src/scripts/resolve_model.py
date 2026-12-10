@@ -7,7 +7,7 @@ import os
 import shlex
 import sys
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 TIER_RANK = {"skip": 0, "fast": 1, "balanced": 2, "strong": 3, "max": 4}
 RANK_TIER = {v: k for k, v in TIER_RANK.items()}
@@ -34,31 +34,71 @@ def deep_merge(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any]
     return result
 
 
-def resolve_role_tier(
-    data: Dict[str, Any], role: str, level: str, retry: bool
-) -> str:
+SIZED_ROLES = ("developer",)
+
+
+def raise_to(tier: str, floor: str) -> str:
+    return tier if TIER_RANK.get(tier, 0) >= TIER_RANK.get(floor, 0) else floor
+
+
+def interpret(value: Any) -> Dict[str, str]:
+    """A pin is a tier name, a model name, or {"tier"?, "model"?, "effort"?}."""
+    if isinstance(value, dict):
+        out = {k: str(value[k]) for k in ("tier", "model", "effort") if value.get(k)}
+    elif isinstance(value, str) and value.strip():
+        value = value.strip()
+        out = {"tier": value} if value in TIER_RANK else {"model": value}
+    else:
+        out = {}
+    if "tier" in out and out["tier"] not in TIER_RANK:
+        raise SystemExit(f"Unknown tier '{out['tier']}'. Valid tiers: {', '.join(t for t in TIER_RANK if t != 'skip')}")
+    return out
+
+
+def base_tier(data: Dict[str, Any], role: str, level: str, size: str) -> Tuple[str, str]:
     roles = data.get("roles", {})
     if role not in roles:
         valid = ", ".join(sorted(roles.keys()))
         raise SystemExit(f"Unknown role '{role}'. Valid roles: {valid}")
-
     role_cfg = roles[role]
     if isinstance(role_cfg, str):
-        tier = role_cfg
-    else:
-        if retry and "retry2" in role_cfg:
-            tier = role_cfg["retry2"]
-        elif level in role_cfg:
-            tier = role_cfg[level]
-        else:
-            tier = role_cfg.get("default", "balanced")
+        return role_cfg, "level"
+    if size and role in SIZED_ROLES:
+        sizes = data.get("sizes", {})
+        if size not in sizes:
+            raise SystemExit(f"Unknown size '{size}'. Valid sizes: {', '.join(sizes)}")
+        return raise_to(sizes[size], data.get("sizeFloor", {}).get(level, "fast")), "size"
+    return role_cfg.get(level, role_cfg.get("default", "balanced")), "level"
+
+
+def resolve(
+    data: Dict[str, Any], role: str, level: str, retry: bool, size: str = "", task: Optional[Dict[str, str]] = None
+) -> Dict[str, str]:
+    """Tier plus optional concrete model/effort. Precedence: retry > task > pin > size > level."""
+    tier, source = base_tier(data, role, level, size)
+    choice: Dict[str, str] = {}
+    pin = interpret((data.get("pin") or {}).get(role))
+    if pin:
+        choice, source = pin, "pin"
+    if task and role in SIZED_ROLES:
+        choice, source = task, "task"
+    tier = choice.get("tier", tier)
+    role_cfg = data.get("roles", {}).get(role)
+    if retry and isinstance(role_cfg, dict) and "retry2" in role_cfg:
+        return {"tier": role_cfg["retry2"], "source": "retry"}
 
     if role == "reviewer":
-        dev_tier = resolve_role_tier(data, "developer", level, retry=False)
-        if TIER_RANK.get(tier, 0) < TIER_RANK.get(dev_tier, 0):
-            tier = dev_tier
+        dev = resolve(data, "developer", level, retry=False, size=size, task=task)
+        if TIER_RANK.get(tier, 0) < TIER_RANK.get(dev["tier"], 0) and not choice.get("model"):
+            tier, source = dev["tier"], "developer floor"
 
-    return tier
+    out = {"tier": tier, "source": source}
+    out.update({k: v for k, v in choice.items() if k in ("model", "effort")})
+    return out
+
+
+def resolve_role_tier(data: Dict[str, Any], role: str, level: str, retry: bool, size: str = "") -> str:
+    return resolve(data, role, level, retry, size)["tier"]
 
 
 def detect_provider(explicit: Optional[str]) -> str:
@@ -85,6 +125,21 @@ def main() -> None:
         default="medium",
         choices=["light", "medium", "high"],
         help="Spec level",
+    )
+    parser.add_argument(
+        "--size",
+        default="",
+        help="Task size (S, M, L, XL): picks the developer tier instead of the level",
+    )
+    parser.add_argument(
+        "--tier",
+        default="",
+        help="Task override: a tier (fast, balanced, strong, max) or a model name; beats pin and size, not retry",
+    )
+    parser.add_argument(
+        "--effort",
+        default="",
+        help="Task override for effort",
     )
     parser.add_argument(
         "--retry",
@@ -135,7 +190,13 @@ def main() -> None:
         valid = ", ".join(sorted(providers.keys()))
         raise SystemExit(f"Unknown provider '{provider}'. Valid providers: {valid}")
 
-    tier = resolve_role_tier(data, args.role, args.level, args.retry)
+    task = None
+    if args.tier or args.effort:
+        task = interpret(args.tier) if args.tier else {}
+        if args.effort:
+            task["effort"] = args.effort
+    choice = resolve(data, args.role, args.level, args.retry, args.size, task)
+    tier = choice["tier"]
     if tier == "skip":
         payload = {
             "role": args.role,
@@ -145,6 +206,7 @@ def main() -> None:
             "model": "skip",
             "effort": "none",
             "hint": "Skipped at this level",
+            "source": choice["source"],
         }
     else:
         tier_map = providers[provider].get(tier)
@@ -159,15 +221,18 @@ def main() -> None:
             )
         else:
             model = tier_map.get("model", "sonnet")
-
+        model = choice.get("model", model)
+        effort = choice.get("effort", tier_map.get("effort", "medium"))
+        pinned = "model" in choice or "effort" in choice
         payload = {
             "role": args.role,
             "level": args.level,
             "provider": provider,
             "tier": tier,
             "model": model,
-            "effort": tier_map.get("effort", "medium"),
-            "hint": tier_map.get("hint", ""),
+            "effort": effort,
+            "hint": f"{model} ({effort}), {choice['source']}" if pinned else tier_map.get("hint", ""),
+            "source": choice["source"],
         }
 
     if args.format == "json":
@@ -182,6 +247,7 @@ def main() -> None:
                     f"MODEL_NAME={shlex.quote(payload['model'])}",
                     f"MODEL_EFFORT={shlex.quote(payload['effort'])}",
                     f"MODEL_HINT={shlex.quote(payload['hint'])}",
+                    f"MODEL_SOURCE={shlex.quote(payload['source'])}",
                 ]
             )
         )
@@ -189,7 +255,7 @@ def main() -> None:
         print(
             f"{payload['role']} [{payload['level']}] -> {payload['provider']} "
             f"tier={payload['tier']} model={payload['model']} effort={payload['effort']} "
-            f"({payload['hint']})"
+            f"source={payload['source']} ({payload['hint']})"
         )
 
 

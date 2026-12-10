@@ -20,19 +20,20 @@ Always obey `## Goal Anchor`, `## Code Shape`, and `## Rules` in `spec.md` (only
 - **Keep scope tight:** Implement only what is in the current step / plan.
 
 ### In `step-by-step` Mode (Default)
-1. Pick the next unticked **Step** from `spec.md` (`## Plan` / `## Code Shape`).
-2. Implement **only that 1 step** (1–2 cohesive classes/files) + its proof test (verify the test fails before/without the new behavior, then passes).
-3. Run `commands.singleTest` and `commands.lint` from `.spec-flow/config.json`, then `rules_check` on the files of this step. Fix every failed `blocks` check before going on; report `should` failures.
-4. Tick the step in `spec.md`, log a concise summary in `notes/04-developer.md` (`## Work`), and **STOP for an Owner Code Checkpoint**:
+1. Pick the next task from `task_ready` (no tasks yet: the next unticked step in `## Plan`), run `task_set T<n> doing`, and read the task file (`task_path T<n>`): its Goal, Decisions, Rules and files are your whole brief. Use `task_model T<n>` as the developer model.
+2. Implement **only that 1 task** (its files) + its proof test (verify the test fails before/without the new behavior, then passes).
+3. Run tests through `run_tests single <filter>` (never `commands.singleTest` directly: it records which tests caught you), then `commands.lint` and `rules_check` on the files of this step. Fix every failed `blocks` check before going on; report `should` failures. Before the first task, run `run_tests verify` once as the baseline.
+4. Record the decisions the step relied on: `decision_cite "step N" <D-n...>` (ids from the step line in `## Plan`). If a cited decision itself caused a failure, `decision_refute D-n "<what broke>"` and raise it at the checkpoint instead of working around it.
+5. Close the task with `task_set T<n> done "<one line>"` (ticks it in `## Plan`), log a concise summary in `notes/04-developer.md` (`## Work`), and **STOP for an Owner Code Checkpoint**:
    - **Goal Anchor:** 1-line reminder of the goal.
    - **Step X/N complete:** clickable links (`file://...`) with **1 sentence per class/file** describing its single responsibility.
    - **Checks:** exact test, lint and `rules_check` commands run and observed results.
    - **Next:** 1-line preview of Step X+1. Ask whether to continue, adjust the code, or switch to `autopilot`.
 
 ### In `autopilot` Mode
-1. Implement all steps in order, keeping strict Code Shape separation and writing proof tests per step.
+1. Implement all tasks, taking them from `task_ready` until it returns none (`task_set` around each). In `subagents` mode, start every ready task in parallel on `task_model T<n>`, handing each only its task file path and `spec.md`. Cite decisions and record catches per step as above. A task that `waits` on an open decision is not ready until it is answered; a new question goes through `decision_find`, then `decision_ask` (never a blocking chat question while independent steps remain).
 2. Run the fresh reviewer cycle (`snap` full diff on Round 1, `snap` delta diff on Round 2+; cap 3 rounds, or 2 at `light`), checking `## Rules` + `rules_for` on the changed files + Reachability Rule (`references/critic.md`).
-3. Run `commands.verify`, `commands.lint` and `rules_check` (no arguments: all changed files).
+3. Run `run_tests verify`, `commands.lint` and `rules_check` (no arguments: all changed files).
 
 ### Commit / Push
 Follow `defaults.autoCommit` and `defaults.autoPush` in `.spec-flow/config.json` (both `false` by default — do not commit or push without config flag or explicit owner request).

@@ -17,6 +17,7 @@ Closes the ticket cleanly. Working notes stay local in `.spec-flow/tickets/<ID>-
 5. **Finalize `spec.md` & Board:**
    - Update `spec.md` with a short `## Shipped` summary (files touched, verification command results, ADR link if any).
    - Run `bump done done "closed"` (updates `spec.md` and moves card to `Done` in `.spec-flow/board.md`).
-6. **Post-mortem:**
+6. **Owner queue:** Run `decision_review --limit 5`. If it lists open questions this ticket raised, or refuted or relied-on decisions from this ticket, show them in the close message (one line each) so the owner can answer, confirm or supersede them.
+7. **Post-mortem:**
    - If `level` is `medium`/`high` OR friction occurred (`light` when red/overridden), run `/spec-postmortem $ID` (using `fast` tier).
-7. **Git reminder:** Respect `defaults.autoCommit` / `defaults.autoPush` in `.spec-flow/config.json`. Confirm `git status --short` shows zero `.spec-flow/` files tracked.
+8. **Git reminder:** Respect `defaults.autoCommit` / `defaults.autoPush` in `.spec-flow/config.json`. Confirm `git status --short` shows zero `.spec-flow/` files tracked.

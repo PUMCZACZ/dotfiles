@@ -273,6 +273,302 @@ PY2
   else
     echo "flow.test.sh: ast-grep not found, skipped checks 16-17" >&2
   fi
+
+  # 18. decision ledger: find before asking, open questions escalate, cites rank, refutes surface
+  if decision_find "retry state" >/dev/null; then
+    echo "Expected an empty ledger to have no answer" >&2
+    exit 1
+  fi
+  D1=$(decision_add "Where does webhook retry state live?" "Laravel queue retries" "No migration" owner 'app/Jobs/**')
+  [ "$D1" = "D-1" ]
+  decision_find webhook retry | grep -q '`D-1` Where does webhook retry state live? → Laravel queue retries (owner)'
+  decision_find --path app/Jobs/DispatchWebhookJob.php | grep -q '`D-1`'
+  if decision_find --path ios/App.swift >/dev/null; then
+    echo "Expected an out-of-scope path to find nothing" >&2
+    exit 1
+  fi
+  D2=$(decision_ask "Do retries notify the customer?" "Yes, by email" "No")
+  [ "$D2" = "D-2" ]
+  [ "$(decision_ask "Do retries notify the customer?" "Yes, by email" "No")" = "D-2" ]
+  decision_review | grep -q '`D-2` OPEN Do retries notify the customer? \[Yes, by email | No\]'
+  D3=$(decision_add "Backoff between retries" "60s fixed" "Simplest" agent)
+  decision_cite "step 1" "$D1" "$D3"
+  decision_cite "step 2" "$D3"
+  decision_review | grep -q '`D-3` Backoff between retries → 60s fixed (agent · 2 cites)'
+  if decision_review | grep -q '`D-1`'; then
+    echo "Expected an owner decision to stay out of the review queue" >&2
+    exit 1
+  fi
+  decision_refute "$D3" "tests/Feature/WebhookTest.php: 60s backoff floods the partner API"
+  decision_review | sed -n '/Refuted by agents/,/^$/p' | grep -q '`D-3`'
+  decision_answer "$D2" "No"
+  decision_confirm "$D3"
+  [ "$(decision_review)" = "nothing waits on the owner" ]
+  D4=$(decision_add "Backoff between retries" "exponential, 3 tries" "" owner)
+  decision_supersede "$D3" "$D4"
+  if decision_cite "step 3" "$D3" 2>/dev/null; then
+    echo "Expected citing a superseded decision to fail" >&2
+    exit 1
+  fi
+  decision_list | grep -q '`D-4`'
+  if decision_list | grep -q '`D-3`'; then
+    echo "Expected superseded decisions hidden from list" >&2
+    exit 1
+  fi
+  decision_show "$D1" | grep -q "cited by $ID step 1"
+  [ -z "$(git -C "$TMP" status --porcelain --ignored=no -- .spec-flow)" ]
+
+  # 19. test telemetry from snapshots: catch, rewritten test, new proof test, flaky, environment
+  RUNNER="$(dirname "$TMP")/runner-$$.py"
+  cat > "$RUNNER" <<'PYRUN'
+import os, sys
+from pathlib import Path
+def case(name, ok, cls="tests.test_calc"):
+    return f'<testcase classname="{cls}" name="{name}">' + ("" if ok else '<failure message="x"/>') + "</testcase>"
+calc = Path("src/calc.txt").read_text().strip() if Path("src/calc.txt").exists() else ""
+test_src = Path("tests/test_calc.py").read_text()
+down = os.environ.get("ENVDOWN") == "1"
+cases = [
+    case("test_add", not down and (calc == "ok" or "accept bad" in test_src)),
+    case("test_sig", not down and os.environ.get("FLIP") != "1"),
+    case("test_other", not down),
+]
+if "def test_more" in test_src:
+    cases.append(case("test_more", not down and Path("src/more.txt").exists()))
+if Path("tests/test_new.py").exists():
+    cases.append(case("test_new", not down and Path("src/feature.txt").exists(), "tests.test_new"))
+Path(sys.argv[1]).write_text("<testsuites><testsuite name='s'>" + "".join(cases) + "</testsuite></testsuites>")
+sys.exit(0 if all("failure" not in c for c in cases) else 1)
+PYRUN
+  python3 - "$CONFIG" "$RUNNER" <<'PYCFG'
+import json, sys
+cfg = json.load(open(sys.argv[1]))
+cfg["commands"]["verify"] = "python3 " + sys.argv[2] + " {junit}"
+json.dump(cfg, open(sys.argv[1], "w"), indent=2)
+PYCFG
+  mkdir -p "$TMP/src" "$TMP/tests"
+  echo ok > "$TMP/src/calc.txt"
+  echo "def test_add(): pass" > "$TMP/tests/test_calc.py"
+  git -C "$TMP" add src/calc.txt tests/test_calc.py && git -C "$TMP" commit -qm "calc"
+  run_tests verify | grep -q 'telemetry: 3 tests, 0 failing; no change'
+  echo bad > "$TMP/src/calc.txt"
+  if run_tests verify >/dev/null; then
+    echo "Expected run_tests to return the failing test command's code" >&2
+    exit 1
+  fi
+  echo ok > "$TMP/src/calc.txt"
+  run_tests verify | grep -q '1 catch'
+  echo bad > "$TMP/src/calc.txt"
+  run_tests verify >/dev/null || true
+  echo "# accept bad" >> "$TMP/tests/test_calc.py"
+  run_tests verify | grep -q '1 rewritten'
+  echo ok > "$TMP/src/calc.txt"
+  echo "def test_new(): pass" > "$TMP/tests/test_new.py"
+  run_tests verify >/dev/null || true
+  echo feature > "$TMP/src/feature.txt"
+  run_tests verify | grep -q 'telemetry: 4 tests, 0 failing; no change'
+  echo "def test_more(): pass" >> "$TMP/tests/test_calc.py"
+  run_tests verify >/dev/null || true
+  echo more > "$TMP/src/more.txt"
+  run_tests verify | grep -q 'telemetry: 5 tests, 0 failing; no change'
+  OUT=$(FLIP=1 run_tests verify || true)
+  printf '%s\n' "$OUT" | grep -q '1 flaky'
+  run_tests verify | grep -q 'no change'
+  OUT=$(ENVDOWN=1 run_tests verify || true)
+  printf '%s\n' "$OUT" | grep -q 'treated as environment, nothing recorded'
+  run_tests verify | grep -q 'no change'
+  test_catch 2 "tests/test_calc.py::test_add" >/dev/null
+  test_rank | head -1 | grep -qF '+2 `tests.test_calc::test_add` (2 catches in 1 tickets, 1 rewritten'
+  test_rank | grep -qF -- '-2 `tests.test_calc::test_sig` (0 catches in 1 tickets, 1 flaky'
+  if test_rank | grep -q test_new; then
+    echo "Expected a new proof test going green to stay out of telemetry" >&2
+    exit 1
+  fi
+  python3 - "$CONFIG" <<'PYCFG'
+import json, sys
+cfg = json.load(open(sys.argv[1]))
+cfg["commands"]["verify"] = "true"
+json.dump(cfg, open(sys.argv[1], "w"), indent=2)
+PYCFG
+  OUT=$(run_tests verify 2>&1)
+  printf '%s\n' "$OUT" | grep -q 'no JUnit report'
+  rm -f "$RUNNER"
+  git -C "$TMP" rm -rq --cached src tests >/dev/null
+  rm -rf "$TMP/src/calc.txt" "$TMP/src/feature.txt" "$TMP/src/more.txt" "$TMP/tests"
+  git -C "$TMP" commit -qm "drop calc"
+
+  # 20. tasks: one file per step under the ticket, rules and goal copied in, plan mirrored into spec.md
+  [ "$(task_list)" = "no tasks" ]
+  T1=$(task_add "Dispatch webhook job" S --decision "$D1" --proof tests/WebhookTest.php -- src/web/app.py tests/WebhookTest.php)
+  [ "$T1" = "T1" ]
+  TASK1=$(task_path T1)
+  case "$TASK1" in "$TDIR/tasks/T1-dispatch-webhook-job.md") ;; *) echo "unexpected task path $TASK1" >&2; exit 1 ;; esac
+  grep -qx 'files: \[src/web/app.py, tests/WebhookTest.php\]' "$TASK1"
+  grep -q '^Ticket goal: Add webhook retry queue$' "$TASK1"
+  sed -n '/^## Decisions$/,/^## Rules$/p' "$TASK1" | grep -q "\`$D1\` Where does webhook retry state live? → Laravel queue retries"
+  sed -n '/^## Rules$/,/^## Done when$/p' "$TASK1" | grep -q '`no-inline-html`'
+  if sed -n '/^## Rules$/,/^## Done when$/p' "$TASK1" | grep -q '`ios-mvvm`'; then
+    echo "Expected only rules matching the task's files" >&2
+    exit 1
+  fi
+  D5=$(decision_ask "Notify partner on final failure?" "Yes" "No")
+  T2=$(task_add "Retry policy" L --needs T1 --decision "$D4" --waits "$D5" --proof tests/RetryPolicyTest.php -- src/retry.py tests/RetryPolicyTest.php)
+  [ "$T2" = "T2" ]
+  if task_add "Bad" M --needs T9 -- src/x.py 2>/dev/null; then
+    echo "Expected an unknown dependency to fail" >&2
+    exit 1
+  fi
+  if task_add "Bad" M --decision D-99 -- src/x.py 2>/dev/null; then
+    echo "Expected a decision missing from the ledger to fail" >&2
+    exit 1
+  fi
+  sed -n '/^## Plan$/,/^## Log$/p' "$SPEC" | grep -qF -- "- [ ] T1 — Dispatch webhook job (S · #$D1)"
+  sed -n '/^## Plan$/,/^## Log$/p' "$SPEC" | grep -qF -- "- [ ] T2 — Retry policy (L · #$D4 · needs T1 · waits #$D5)"
+  [ "$(task_ready | cut -f1)" = "T1" ]
+  if task_set T2 doing 2>/dev/null; then
+    echo "Expected a task with open needs to refuse to start" >&2
+    exit 1
+  fi
+  task_set T1 done "proof green" >/dev/null
+  grep -qF -- "- [x] T1 — Dispatch webhook job" "$SPEC"
+  if task_ready >/dev/null 2>&1; then
+    echo "Expected T2 to wait on the open decision" >&2
+    exit 1
+  fi
+  WAITING=$(task_ready 2>&1 || true)
+  printf '%s\n' "$WAITING" | grep -q "T2 waits on #$D5"
+  decision_answer "$D5" "No" >/dev/null
+  [ "$(task_ready | cut -f1)" = "T2" ]
+  [ "$(grep -c '<!-- tasks -->' "$SPEC")" -eq 1 ]
+  task_lint | grep -q '2 tasks; 0 errors'
+
+  # 21. model routing: size is difficulty (S fast, M/L balanced, XL strong); level high floors; retry escalates
+  eval "$(LEVEL=medium task_model T1)"
+  [ "$MODEL_TIER" = "fast" ] && [ "$MODEL_SOURCE" = "size" ]
+  eval "$(LEVEL=medium task_model T2)"
+  [ "$MODEL_TIER" = "balanced" ]
+  eval "$(resolve_model developer claude-code medium env XL)"
+  [ "$MODEL_TIER" = "strong" ] && [ "$MODEL_NAME" = "opus" ]
+  eval "$(resolve_model developer claude-code high env S)"
+  [ "$MODEL_TIER" = "balanced" ]
+  eval "$(resolve_model reviewer claude-code light env XL)"
+  [ "$MODEL_TIER" = "strong" ]
+
+  # 21b. pins: role pin beats size and level, task pin beats role pin, retry beats both; concrete model + effort
+  python3 - "$CONFIG" <<'PYCFG'
+import json, sys
+c = json.load(open(sys.argv[1]))
+c["modelsOverride"] = {"pin": {"developer": "balanced", "architect": {"model": "opus", "effort": "medium"}}}
+json.dump(c, open(sys.argv[1], "w"), indent=2)
+PYCFG
+  eval "$(resolve_model developer claude-code medium env XL)"
+  [ "$MODEL_TIER" = "balanced" ] && [ "$MODEL_NAME" = "sonnet" ] && [ "$MODEL_SOURCE" = "pin" ]
+  eval "$(resolve_model architect claude-code medium env)"
+  [ "$MODEL_NAME" = "opus" ] && [ "$MODEL_EFFORT" = "medium" ] && [ "$MODEL_SOURCE" = "pin" ]
+  eval "$(python3 "$SKILL_DIR/scripts/resolve_model.py" --role developer --provider claude-code --level medium --size XL --retry --repo-config "$CONFIG" --format env)"
+  [ "$MODEL_TIER" = "max" ] && [ "$MODEL_SOURCE" = "retry" ]
+  T3=$(task_add "Tricky concurrency fix" L --model strong --effort xhigh --proof tests/LockTest.php -- src/lock.py tests/LockTest.php)
+  grep -qx 'model: strong' "$(task_path "$T3")"
+  task_list | grep -q "$T3 Tricky concurrency fix (L → strong"
+  eval "$(LEVEL=medium task_model "$T3")"
+  [ "$MODEL_TIER" = "strong" ] && [ "$MODEL_EFFORT" = "xhigh" ] && [ "$MODEL_SOURCE" = "task" ]
+  eval "$(resolve_model developer claude-code medium env M sonnet low)"
+  [ "$MODEL_NAME" = "sonnet" ] && [ "$MODEL_EFFORT" = "low" ] && [ "$MODEL_SOURCE" = "task" ]
+  if resolve_model developer claude-code medium env M "" "" >/dev/null && python3 - "$CONFIG" <<'PYCFG'
+import json, sys
+c = json.load(open(sys.argv[1])); c["modelsOverride"] = {"pin": {"developer": {"tier": "huge"}}}
+json.dump(c, open(sys.argv[1], "w"), indent=2)
+PYCFG
+  then
+    if resolve_model developer claude-code medium env M >/dev/null 2>&1; then
+      echo "Expected an unknown pinned tier to fail" >&2
+      exit 1
+    fi
+  fi
+  python3 - "$CONFIG" <<'PYCFG'
+import json, sys
+c = json.load(open(sys.argv[1])); c["modelsOverride"] = {}
+json.dump(c, open(sys.argv[1], "w"), indent=2)
+PYCFG
+
+  # 22. task_lint catches cycles and superseded decisions
+  TASK2=$(task_path T2)
+  sed 's/^needs: \[\]$/needs: [T2]/' "$TASK1" > "$TASK1.tmp" && mv "$TASK1.tmp" "$TASK1"
+  D6=$(decision_add "Retry policy shape" "value object" "" owner)
+  decision_supersede "$D4" "$D6" >/dev/null
+  LINT=$(task_lint || true)
+  printf '%s\n' "$LINT" | grep -q 'dependency cycle: T1 -> T2 -> T1'
+  printf '%s\n' "$LINT" | grep -q "cites $D4, superseded by $D6"
+  [ -f "$TASK2" ]
+  [ -z "$(git -C "$TMP" status --porcelain --ignored=no -- .spec-flow)" ]
+
+  # 23. versions: new workspaces and tickets carry the version; old workspaces migrate; newer ones refuse old skills
+  V=$(spec_version)
+  [ "$V" = "$(tr -d '[:space:]' < "$SCRIPT_DIR/../VERSION")" ]
+  [ "$(cfg_get specFlowVersion)" = "$V" ]
+  grep -qx "flowVersion: $V" "$SPEC"
+  python3 - "$CONFIG" <<'PYCFG'
+import json, sys
+c = json.load(open(sys.argv[1]))
+c.pop("specFlowVersion")
+c["brownfield"]["rules"] = ["Never add new methods to OrderService."]
+c["commands"].update(singleTest="uv run pytest -q -k ", verify="just test")
+json.dump(c, open(sys.argv[1], "w"), indent=2)
+PYCFG
+  resolve_spec "$ID" 2>"$TMP/check.err"
+  grep -q 'migrations pending (2.1.0): run spec_upgrade' "$TMP/check.err"
+  DRY=$(spec_upgrade)
+  printf '%s\n' "$DRY" | grep -qF "would apply: commands.singleTest: 'uv run pytest -q -k ' -> 'uv run pytest --junitxml={junit} -q -k '"
+  printf '%s\n' "$DRY" | grep -q "would apply: move 1 config.json brownfield.rules"
+  printf '%s\n' "$DRY" | grep -q "todo (owner): commands.verify ('just test')"
+  [ "$(cfg_get specFlowVersion none)" = "none" ]
+  [ "$(cfg_get commands.singleTest)" = "uv run pytest -q -k " ]
+  spec_upgrade --apply >/dev/null 2>&1
+  [ "$(cfg_get specFlowVersion)" = "$V" ]
+  [ "$(cfg_get commands.singleTest)" = "uv run pytest --junitxml={junit} -q -k " ]
+  [ "$(cfg_get brownfield.rules none)" = "none" ]
+  [ -f "$(rules_dir)/never-add-new-methods-to.md" ]
+  spec_upgrade | grep -q '0 migrations'
+  resolve_spec "$ID" 2>"$TMP/check.err"
+  [ ! -s "$TMP/check.err" ]
+  python3 - "$CONFIG" "$V" <<'PYCFG'
+import json, sys
+c = json.load(open(sys.argv[1]))
+major, minor, patch = (int(x) for x in sys.argv[2].split("."))
+c["specFlowVersion"] = f"{major}.{minor + 1}.0"
+json.dump(c, open(sys.argv[1], "w"), indent=2)
+PYCFG
+  if resolve_spec "$ID" 2>"$TMP/check.err"; then
+    echo "Expected an older skill to refuse a newer workspace" >&2
+    exit 1
+  fi
+  grep -q 'install-spec-flow.sh' "$TMP/check.err"
+  if spec_upgrade --apply >/dev/null 2>&1; then
+    echo "Expected spec_upgrade to refuse a newer workspace" >&2
+    exit 1
+  fi
+  python3 - "$CONFIG" "$V" <<'PYCFG'
+import json, sys
+c = json.load(open(sys.argv[1]))
+major, minor, patch = (int(x) for x in sys.argv[2].split("."))
+c["specFlowVersion"] = f"{major}.{minor}.{patch + 1}"
+json.dump(c, open(sys.argv[1], "w"), indent=2)
+PYCFG
+  resolve_spec "$ID" 2>"$TMP/check.err"
+  grep -q '^warning: ' "$TMP/check.err"
+
+  # 24. a newer spec-flow in the source checkout on this machine warns that the install is stale
+  python3 - "$CONFIG" "$V" <<'PYCFG'
+import json, sys
+c = json.load(open(sys.argv[1])); c["specFlowVersion"] = sys.argv[2]
+json.dump(c, open(sys.argv[1], "w"), indent=2)
+PYCFG
+  echo "9.0.0" > "$TMP/SOURCE_VERSION"
+  SPEC_FLOW_SOURCE_VERSION="$TMP/SOURCE_VERSION" resolve_spec "$ID" 2>"$TMP/check.err"
+  grep -q "dotfiles have spec-flow 9.0.0, installed is $V" "$TMP/check.err"
+  echo "$V" > "$TMP/SOURCE_VERSION"
+  SPEC_FLOW_SOURCE_VERSION="$TMP/SOURCE_VERSION" resolve_spec "$ID" 2>"$TMP/check.err"
+  [ ! -s "$TMP/check.err" ]
 )
 
 echo "flow.test.sh: all checks passed"

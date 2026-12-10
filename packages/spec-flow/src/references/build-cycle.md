@@ -8,11 +8,11 @@ The Developer and QA share the build phase. How it executes depends on `buildMod
 
 Designed to prevent runaway low-quality code on legacy repositories and keep the owner in control of code shape.
 
-For each **Step** defined in `## Code Shape` / `## Plan`:
+For each task from `task_ready` (`references/tasks.md`; tickets without tasks: each step in `## Plan`):
 
 1. **Goal Anchor check:** Re-read `## Goal Anchor` (1 line) and `## Rules` in `spec.md` (only the rules pinned for this ticket).
-2. **Implement 1 small step:** Create/edit only the 1–2 cohesive classes/files belonging to this step + its proof test (seen red before passing, or verified via failing assertion).
-3. **Run checks:** Run `commands.singleTest` and `commands.lint` (if configured in `config.json`).
+2. **Implement 1 task:** `task_set T<n> doing`, read the task file, create/edit only its files + its proof test (seen red before passing, or verified via failing assertion).
+3. **Run checks:** `run_tests single <filter>` and `commands.lint` (if configured in `config.json`); `run_tests` records catches itself. Cite the decisions the task relied on (`decision_cite`).
 4. **Owner Code Checkpoint (STOP & WAIT):** Present a compact checkpoint to the owner:
    - **Goal Anchor:** 1-line reminder of why we are building this.
    - **Step X/N complete:** clickable file links (`file://...`) with **1 sentence per class/file** stating its single responsibility.
@@ -27,7 +27,7 @@ Once all steps are approved, run full `commands.verify` (if set) and optional fr
 
 When `buildMode` is `autopilot` (via config or owner instruction):
 
-1. Implement all plan tasks in order, writing proof tests and keeping **1 responsibility per class** and the pinned `## Rules`.
+1. Implement all plan tasks in order, writing proof tests and keeping **1 responsibility per class** and the pinned `## Rules`. Take tasks from `task_ready` until none is left (independent ones may run in parallel subagents on `task_model`); tasks waiting on open decisions are not ready until the owner answers; new questions go to the ledger (`decision_find`, then `decision_ask`) instead of stopping the run (`references/decisions.md`).
 2. **Review + Test Rounds (`snap`):**
    - Take snapshot `T=$(snap)`.
    - Start fresh `reviewer` (`resolve_model reviewer`) + run tests/lint (`commands.verify`, `commands.lint`).

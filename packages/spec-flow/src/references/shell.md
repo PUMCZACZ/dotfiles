@@ -21,8 +21,11 @@ After `resolve_spec` / `open_ticket`: `ID`, `TITLE`, `NAME`, `TDIR`, `SPEC`, `MO
 | `init_repo` | Creates `.spec-flow/`, `config.json`, `board.md`, `tickets/`, and calls `ensure_gitignore`. |
 | `cfg_get <dot.path> [default]` | Reads a key from `.spec-flow/config.json` cleanly via Python. |
 | `hook` | Prints `.spec-flow/config.json`. |
+| `spec_version` | Installed spec-flow version (`VERSION`). |
+| `spec_version_check` | Compares the installed skill with the workspace's `specFlowVersion`: fails with the update command when the skill is an older minor/major, notes pending migrations, stamps patch bumps. Run by `spec_check` / `resolve_spec`. |
+| `spec_upgrade [--apply]` | Lists (dry run) or runs the workspace migrations between `specFlowVersion` and the installed version; owner todos for what it cannot change safely. |
 | `spec_check` | Verifies `.spec-flow/config.json` and `board.md` exist. |
-| `resolve_model <role> [provider] [level] [format]` | Resolves tier & provider model via `scripts/resolve_model.py`. |
+| `resolve_model <role> [provider] [level] [format] [size] [task pin] [task effort]` | Resolves tier, model, effort and `MODEL_SOURCE` (retry > task > pin > size > level) via `scripts/resolve_model.py` (`references/tasks.md`). |
 | `open_ticket <title> [id] [level] [rigor] [buildMode] [mode]` | Allocates ID (unless given) and scaffolds `tickets/<ID>-<slug>/`. |
 | `resolve_spec [ID]` | Resolves ticket by ID or single open ticket on `$BRANCH`. |
 | `note <actor>` | Returns path to `notes/0N-<actor>.md`. |
@@ -51,6 +54,27 @@ After `resolve_spec` / `open_ticket`: `ID`, `TITLE`, `NAME`, `TDIR`, `SPEC`, `MO
 | `feature_map_path` | Prints the feature map path (`paths.featureMap` or `.spec-flow/feature-map.md`). |
 | `feature_map_sync` | Regenerates the Entry points block of the feature map with ast-grep; keeps the Features part. |
 | `feature_map_check` | Warns on paths under Features that no longer exist; lists entry-point files no feature names. |
+| `decisions_path` | Prints the ledger path (`paths.decisions` or `.spec-flow/decisions.jsonl`). |
+| `decision_find [terms...] [--path P]` | Ledger answers matching the words or the path's scope, best first; exit 1 when none. |
+| `decision_add <question> <pick> [why] [agent\|owner] [scope globs...]` | Records a settled decision for `$ID`; prints its `D-n`. |
+| `decision_ask <question> [options...]` | Records an open question for the owner (reuses an identical open one); prints its `D-n`. |
+| `decision_answer <D-n> <pick> [why] [source]` | Settles an open question (default source `owner`). |
+| `decision_cite <where> <D-n...>` | Records that `$ID` relies on the decisions at `<where>` (e.g. `step 2`); fails on a superseded one. |
+| `decision_refute <D-n> <why>` | Records that the decision itself caused a defect; puts it in the owner's queue. |
+| `decision_confirm <D-n>` / `decision_supersede <D-old> <D-new>` | Owner keeps a decision (clears refutes) / replaces it. |
+| `decision_review [--limit N]` | Owner queue: open questions, refuted decisions, cited agent decisions. |
+| `decision_list [--open] [--all]` / `decision_show <D-n>` | Ledger digest / one decision with its cites and refutes. |
+| `run_tests [single <filter>\|verify]` | Runs `commands.singleTest`/`commands.verify` on a `snap`ped tree, reads the JUnit report (`{junit}` placeholder or `commands.junitReport`) and records catches, rewritten tests, flaky flips; returns the tests' exit code. |
+| `telemetry_dir` | Prints the telemetry directory (`paths.telemetry` or `.spec-flow/telemetry`). |
+| `test_catch <step> <test...>` / `test_flaky <test...>` | Manual records for runs outside `run_tests` (marked `manual`). |
+| `test_rank [--limit N]` | Tests ranked by catches minus flaky weight. |
+| `task_add <title> <S\|M\|L\|XL> [--needs T] [--decision D] [--waits D] [--proof path] [--goal text] [--model tier\|name] [--effort e] -- <files...>` | Creates `tasks/T<n>-<slug>.md` with goal, cited decisions, matching rules; prints `T<n>`; refreshes `## Plan`. |
+| `task_list` / `task_path <T>` | Task checklist / path of one task file. |
+| `task_ready` | Tasks whose `needs` are done and `waits` answered (`T<n>\t<size>\t<title>`); exit 1 and the blockers on stderr when none. |
+| `task_set <T> <todo\|doing\|blocked\|done> [why]` | Updates status (refuses to start a blocked task), logs it, refreshes `## Plan`. |
+| `task_plan` | Mirrors tasks into `## Plan` of `spec.md` between `<!-- tasks -->` markers. |
+| `task_lint` | Unknown needs, cycles, ledger ids missing or superseded, too many files for the size, missing proof. |
+| `task_model <T> [format]` | Developer model for the task: its `model:`/`effort:` pin, else role pin, else its size. |
 
 ## Zsh & macOS Portability Rules
 - Never name a local variable `status` (read-only in zsh).
