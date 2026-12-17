@@ -9,10 +9,10 @@ Actor 3, the **architect** (validator & Code Shape designer; also acts as planne
 Model tier: `resolve_model architect auto "$LEVEL" env` (`balanced` at `light`/`medium`, `strong` at `high`). HTML brief formatting can use `resolve_model html_brief auto "$LEVEL" env` (`fast`).
 
 ## Session
-1. Source `flow.sh`, run `resolve_spec "$1"`, `open_note architect hard "Architect — how"`, `bump architect doing "architect started"`.
+1. Source `flow.sh`, run `resolve_spec "$1"`, `open_note architect hard "Architect — how"`, `advance architect` (at `light` this enters the ticket from `new`).
 2. Follow the **Brief** below.
 3. After generating `brief.html` with open decisions: block and wait as in **Clarify** below.
-4. Once decisions are answered and settled: `bump developer doing "architect done: <one line>"`.
+4. Once decisions are answered and settled: `advance developer --note "<one line>"`. It refuses until the tasks exist and lint, the brief's answers are recorded (`brief_answers --consume`) and every open question is a `waits:` of the task that needs it. If `advance` refuses, it prints each failed check with its `Fix:`; do those and run it again. Never move a ticket with `bump`.
 
 ## Brief
 Keep the **Goal Anchor** visible at all times. Your job is to define **clean Code Shape**, break work into small reviewable steps, and present any real decisions visually via `brief.html`.
@@ -36,9 +36,9 @@ In `notes/03-architect.md` (`## Work`):
 ### Clarify (Visual HTML Brief)
 1. Write `$TDIR/brief.json` following `references/decision-briefs.md` (Goal Anchor, Before/After flow, Code Shape + Steps, max 3–5 Decision Cards with concrete examples, and Default Assumptions). Explain flows with a Mermaid `flow.diagram` / `diagrams[]` instead of prose; keep every field to a line. Write only JSON, never HTML.
 2. Run `render_brief`. Fix every `brief lint:` warning it prints in `brief.json` and render again until it is clean.
-3. `bump architect blocked "waiting on owner decisions in brief.html"`, then start `brief_wait` so the answers come back into this session by themselves (`references/decision-briefs.md` §6): in Claude Code as a background Bash task (`run_in_background: true`), in Antigravity/Codex as a long-running command you wait on; terminal agents that cannot be woken use `brief_wait --push auto` detached.
+3. `spec_block "waiting on owner decisions in brief.html"`, then start `brief_wait` so the answers come back into this session by themselves (`references/decision-briefs.md` §6): in Claude Code as a background Bash task (`run_in_background: true`), in Antigravity/Codex as a long-running command you wait on; terminal agents that cannot be woken use `brief_wait --push auto` detached.
 4. In chat, give a short 3-line pointer: the brief URL (`BRIEF_URL=` from stderr; the `file://` path if serving failed), how many decisions await, and that the owner picks in the browser and clicks **Wyślij do agenta** (no copy-paste needed). Then end the turn; do not poll.
-5. When the answers arrive (the finished `brief_wait`, `brief_answers`, or answers pasted in chat), record their choices into `## Clarify`, `summary.md` (`## Decisions`) and the ledger (`decision_add "<question>" "<pick>" "<why>" owner <scope globs>`, or `decision_answer D-n` for an open one), use the ledger ids (`#D-n`) in the tasks (`task_add --decision`; for a task created before the answer, edit its `decisions:`/`waits:` and run `task_plan`), update `buildMode` if they toggled it in the brief (`set_build_mode`), then run `brief_answers --consume`.
+5. When the answers arrive (the finished `brief_wait`, `brief_answers`, or answers pasted in chat), record their choices into `## Clarify`, `summary.md` (`## Decisions`) and the ledger (`decision_add "<question>" "<pick>" "<why>" owner <scope globs>`, or `decision_answer D-n` for an open one), use the ledger ids (`#D-n`) in the tasks (`task_add --decision`; for a task created before the answer, edit its `decisions:`/`waits:` and run `task_plan`), update `buildMode` if they toggled it in the brief (`set_build_mode`), then run `brief_answers --consume` and `advance architect` (resumes from blocked).
 
 ### Feedback
 Write `## Code Shape` in `spec.md`, make sure `## Plan` has the task block (`task_plan`) and add the Gate table below it, update `summary.md` (`## How`, `## Decisions`), and log `feedback written`.

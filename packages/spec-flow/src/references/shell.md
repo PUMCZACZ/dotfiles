@@ -33,7 +33,13 @@ After `resolve_spec` / `open_ticket`: `ID`, `TITLE`, `NAME`, `TDIR`, `SPEC`, `MO
 | `set_section <file> <Section> <body_file>` | Replaces `## <Section>` body from file content. |
 | `section_line <file> <Section> <text>` | Appends dated line `- YYYY-MM-DD HH:MM — <text>` to `## <Section>`. |
 | `note_log <note> <msg>` | Appends dated log entry to note's `## Log`. |
-| `bump <step> <status> <msg>` | Updates `spec.md` frontmatter, appends log, updates `summary.md` & `board.md`. |
+| `advance <state> [--dry-run] [--note T] [--reason T] [--quiet]` | Moves the ticket through the workflow via `specflow` (`references/workflow.md`): runs the transition's checks, moves only when all pass, prints the next step's brief; exit 1 with `Fix:` lines when refused. The current state resumes it; an earlier state needs `--reason`. |
+| `spec_status` / `spec_prompt` | State, owner approvals and what each next move still needs / the brief for the current state. |
+| `spec_block <reason>` / `spec_adopt --reason T` | Park the ticket for the owner / accept a state changed outside the engine. |
+| `approve <gate> <owner's words>` / `approve <gate> --revoke` | Records the owner's approval with their words (`T<n>`, `AC<n>`, `tests`, `gate:<place>`, `entry-light`). |
+| `prove [<AC> <test id...>]` | Links an acceptance criterion to the tests that prove it; no args lists every criterion and its proof. |
+| `specflow_bin` | Path of the engine binary (`$SPECFLOW_BIN`, the skill's `bin/specflow`, or `PATH`). |
+| `bump <step> <status> <msg>` | Raw state write without checks (warns once the engine tracks the ticket). Not for actors: use `advance`. |
 | `set_level <light\|medium\|high> "<who>: <why>"` | Updates `level:` respecting owner floor protection. |
 | `set_rigor <pragmatic\|standard\|strict>` | Updates `rigor:` in `spec.md`. |
 | `set_build_mode <step-by-step\|autopilot>` | Updates `buildMode:` in `spec.md`. |
@@ -66,7 +72,7 @@ After `resolve_spec` / `open_ticket`: `ID`, `TITLE`, `NAME`, `TDIR`, `SPEC`, `MO
 | `decision_confirm <D-n>` / `decision_supersede <D-old> <D-new>` | Owner keeps a decision (clears refutes) / replaces it. |
 | `decision_review [--limit N]` | Owner queue: open questions, refuted decisions, cited agent decisions. |
 | `decision_list [--open] [--all]` / `decision_show <D-n>` | Ledger digest / one decision with its cites and refutes. |
-| `run_tests [single <filter>\|verify]` | Runs `commands.singleTest`/`commands.verify` on a `snap`ped tree, reads the JUnit report (`{junit}` placeholder or `commands.junitReport`) and records catches, rewritten tests, flaky flips; returns the tests' exit code. |
+| `run_tests [single <filter>\|verify]` | Runs `commands.singleTest`/`commands.verify` on a `snap`ped tree, reads the JUnit report (`{junit}` placeholder or `commands.junitReport`) and records catches, rewritten tests, flaky flips, and the run itself (tree, exit code) in `telemetry/runs.jsonl` for the gate; returns the tests' exit code. |
 | `telemetry_dir` | Prints the telemetry directory (`paths.telemetry` or `.spec-flow/telemetry`). |
 | `test_catch <step> <test...>` / `test_flaky <test...>` | Manual records for runs outside `run_tests` (marked `manual`). |
 | `test_rank [--limit N]` | Tests ranked by catches minus flaky weight. |

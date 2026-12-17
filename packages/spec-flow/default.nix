@@ -7,6 +7,20 @@ let
     url = "https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.min.js";
     sha256 = "0808z4r3r38d586hf1cngyda5ll5qm3r226i20889vlk9gyr6llv";
   };
+  # The transition engine: every move of a ticket goes through this binary (engine/).
+  engine = pkgs.buildGoModule {
+    pname = "specflow";
+    inherit version;
+    src = ./engine;
+    vendorHash = "sha256-g+yaVIx4jxpAQ/+WrGKxhVeliYx7nLQe/zsGpxV4Fn4=";
+    ldflags = [
+      "-s"
+      "-w"
+      "-X main.Version=${version}"
+    ];
+    nativeCheckInputs = [ pkgs.git ];
+    meta.mainProgram = "specflow";
+  };
 in
 pkgs.stdenvNoCC.mkDerivation {
   pname = "spec-flow";
@@ -25,6 +39,7 @@ pkgs.stdenvNoCC.mkDerivation {
     runHook preCheck
     chmod +x scripts/*.sh scripts/*.py
     export SPEC_FLOW_REQUIRE_AST_GREP=1
+    export SPECFLOW_BIN=${engine}/bin/specflow
     bash scripts/flow.test.sh
     zsh scripts/flow.test.sh
     runHook postCheck
@@ -33,7 +48,9 @@ pkgs.stdenvNoCC.mkDerivation {
   installPhase = ''
     runHook preInstall
     root="$out/share/spec-flow"
-    mkdir -p "$root/skill/scripts" "$root/skill/references" "$root/skill/brief/vendor" "$root/commands"
+    mkdir -p "$root/skill/scripts" "$root/skill/references" "$root/skill/brief/vendor" "$root/skill/bin" "$root/commands" "$out/bin"
+    cp ${engine}/bin/specflow "$root/skill/bin/specflow"
+    ln -s "$root/skill/bin/specflow" "$out/bin/specflow"
     cp SKILL.md INSTALL.md DESCRIPTION.md VERSION CHANGELOG.md "$root/skill/"
     cp scripts/*.sh scripts/*.py "$root/skill/scripts/"
     chmod +x "$root/skill/scripts/"*.sh "$root/skill/scripts/"*.py
@@ -59,6 +76,10 @@ pkgs.stdenvNoCC.mkDerivation {
     test "$(find "$root/skills" -name SKILL.md | wc -l)" -eq 11
     python3 -m json.tool "$root/skill/references/models.json" >/dev/null
     test -x "$root/skill/scripts/render_brief.py"
+    test "$("$root/skill/bin/specflow" version)" = "${version}"
+    "$root/skill/bin/specflow" workflow lint
+    test -x "$out/bin/specflow"
+    test -f "$root/skill/references/workflow.md"
     test -x "$root/skill/scripts/brief_server.py"
     test -f "$root/skill/brief/index.html"
     test -f "$root/skill/brief/brief.css"

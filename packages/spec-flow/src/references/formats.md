@@ -11,7 +11,8 @@ All spec-flow working files live inside `<repo>/.spec-flow/`, excluded from Git 
 │   ├── board.md                      # local Kanban summary across tickets in this repo
 │   ├── feature-map.md                # what a user can do + generated entry points (references/feature-map.md)
 │   ├── decisions.jsonl               # decision ledger: D-n choices, open questions, cites (references/decisions.md)
-│   ├── telemetry/                    # test-catches.jsonl + test-state.json from run_tests (references/decisions.md)
+│   ├── workflow.yaml                 # optional: this repo's own transition contract (references/workflow.md)
+│   ├── telemetry/                    # test-catches.jsonl + test-state.json + runs.jsonl from run_tests
 │   ├── brief/                        # optional repo overrides of index.html / brief.css / brief.js
 │   ├── entrypoints/<id>.yml          # optional repo ast-grep entry-point rules
 │   ├── rules/
@@ -24,6 +25,9 @@ All spec-flow working files live inside `<repo>/.spec-flow/`, excluded from Git 
 │           ├── brief.json            # Structured data for visual brief
 │           ├── brief.html            # Rendered self-contained interactive HTML brief
 │           ├── answers.md / .json    # owner's answers sent from brief.html (brief_wait); answers.applied.md once recorded
+│           ├── transitions.jsonl     # every move the engine made (advance, block, adopt)
+│           ├── approvals.jsonl       # owner approvals with their words (approve)
+│           ├── proofs.jsonl          # acceptance criterion → test links (prove)
 │           ├── tasks/
 │           │   └── T<n>-<slug>.md    # one step = one task file (references/tasks.md)
 │           └── notes/
@@ -102,7 +106,9 @@ updated: 2026-12-07
 
 ## Goal Anchor
 - **Cel:** ...
-- **Gotowe:** ...
+- **Gotowe:**
+  - [ ] AC1 — <observable behaviour>
+  - [ ] AC2 — ...
 - **Poza zakresem:** ...
 
 ## Rules

@@ -8,6 +8,30 @@ Semver: **major** breaks a workspace for older skills with no migration path, **
 features or a workspace migration (an older skill refuses a workspace at a newer minor),
 **patch** fixes behaviour without touching the workspace format.
 
+## 2.4.0 — 2026-12-11
+
+- Transition engine: `specflow`, a Go binary shipped in the skill's `bin/` (and on `PATH`), moves
+  tickets. `advance <state>` runs the transition's checks from the workflow (built-in, or
+  `.spec-flow/workflow.yaml` via `specflow workflow init|lint|show|checks`) and moves only when all
+  pass; a refusal lists every failed check with its `Fix:` command and the transition's `on_fail`,
+  and changes nothing. A move prints the brief for the next state (prompt, Goal Anchor, pinned
+  rules, ready tasks, open questions, what the next move needs). Going back needs `--reason`.
+- Gates read evidence, not the agent's word: `tests_green` wants the last `run_tests verify` on the
+  current tree with exit 0 (`run_tests` records every run in `telemetry/runs.jsonl`);
+  `criteria_proven` wants every acceptance criterion (`  - [ ] AC1 — …` under **Gotowe:**) linked
+  with `prove AC1 <test>` to a test that passed on that tree, or the owner's `approve AC1`; the
+  engine ticks the boxes. `lint_green` runs `commands.lint` on `developer → qa` and `qa → done`. Also `tasks_done`, `tasks_approved` (step-by-step checkpoints),
+  `questions_tracked`, `brief_answered`, `owner_gates`, `flow` (any flow.sh function, e.g.
+  `rules_check`, `task_lint`) and `command`.
+- Owner approvals with their words: `approve <gate> "<what the owner said>"` (`approvals.jsonl`).
+- Every move is recorded in the ticket's `transitions.jsonl`; a state changed with `bump` or by
+  hand stops `advance` until `spec_adopt --reason`. `bump` stays as a raw write and warns.
+- New flow.sh functions: `advance`, `spec_status`, `spec_prompt`, `spec_block`, `spec_adopt`,
+  `approve`, `prove`, `specflow_bin`. Actor commands use `advance` instead of `bump`.
+
+No workspace migration. Tickets opened before 2.4.0 are adopted at their first `advance` and pass
+`criteria_proven` without AC lines.
+
 ## 2.3.0 — 2026-12-10
 
 - Brief template: `brief/index.html`, `brief.css`, `brief.js` ship with the skill; `render_brief`

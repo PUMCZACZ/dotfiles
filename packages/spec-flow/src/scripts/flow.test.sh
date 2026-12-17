@@ -5,7 +5,19 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 FLOW="$SCRIPT_DIR/flow.sh"
 
 TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"' EXIT
+ENGINE_TMP=$(mktemp -d)
+trap 'rm -rf "$TMP" "$ENGINE_TMP"' EXIT
+
+# The engine binary: $SPECFLOW_BIN, the skill's bin/, PATH, or built from ../../engine for a source checkout.
+if [ -z "${SPECFLOW_BIN:-}" ] && [ ! -x "$SCRIPT_DIR/../bin/specflow" ] && ! command -v specflow >/dev/null 2>&1; then
+  if [ -d "$SCRIPT_DIR/../../engine" ] && command -v go >/dev/null 2>&1; then
+    (cd "$SCRIPT_DIR/../../engine" && go build -o "$ENGINE_TMP/specflow" .)
+    export SPECFLOW_BIN="$ENGINE_TMP/specflow"
+  else
+    echo "flow.test.sh: no specflow binary (set SPECFLOW_BIN)" >&2
+    exit 1
+  fi
+fi
 
 git -C "$TMP" init -q
 git -C "$TMP" config user.email "test@example.com"
@@ -622,6 +634,135 @@ PYCFG
   echo "$V" > "$TMP/SOURCE_VERSION"
   SPEC_FLOW_SOURCE_VERSION="$TMP/SOURCE_VERSION" resolve_spec "$ID" 2>"$TMP/check.err"
   [ ! -s "$TMP/check.err" ]
+)
+
+# 25. engine: every move goes through specflow, which checks files, git and telemetry
+E="$ENGINE_TMP/repo"
+mkdir -p "$E"
+git -C "$E" init -q
+git -C "$E" config user.email "test@example.com"
+git -C "$E" config user.name "Test User"
+echo "initial" > "$E/README.md"
+git -C "$E" add README.md
+git -C "$E" commit -qm "init"
+(
+  cd "$E"
+  export SPEC_NO_OPEN=1
+  . "$FLOW"
+  init_repo
+  open_ticket "Retry webhooks" >/dev/null
+  resolve_spec
+  RUNNER="$ENGINE_TMP/runner.py"
+  cat > "$RUNNER" <<'PYRUN'
+import sys
+from pathlib import Path
+ok = Path("src/feature.txt").exists()
+case = '<testcase classname="tests.test_feature" name="test_retry">' + ("" if ok else '<failure message="x"/>') + "</testcase>"
+Path(sys.argv[1]).write_text("<testsuites><testsuite name='s'>" + case + "</testsuite></testsuites>")
+sys.exit(0 if ok else 1)
+PYRUN
+  python3 - "$CONFIG" "$RUNNER" <<'PYCFG'
+import json, sys
+cfg = json.load(open(sys.argv[1]))
+cfg["commands"]["verify"] = "python3 " + sys.argv[2] + " {junit}"
+json.dump(cfg, open(sys.argv[1], "w"), indent=2)
+PYCFG
+
+  # no declared move new → researcher; refused moves exit 1 and change nothing
+  if advance researcher >/dev/null; then echo "Expected new → researcher to be refused" >&2; exit 1; fi
+  OUT=$(advance analyst --quiet 2>&1 || true)
+  printf '%s\n' "$OUT" | grep -q 'new → analyst'
+  [ -f "$TDIR/transitions.jsonl" ]
+  OUT=$(advance researcher || true)
+  printf '%s\n' "$OUT" | grep -q 'still says (do doprecyzowania)'
+  printf '%s\n' "$OUT" | grep -q 'acceptance_criteria: ## Goal Anchor has no acceptance criteria'
+  printf '%s\n' "$OUT" | grep -q 'Nothing moved'
+  grep -qx 'step: analyst' "$SPEC"
+
+  python3 - "$SPEC" <<'PYSPEC'
+import sys
+p = sys.argv[1]; s = open(p).read()
+s = s.replace("- **Gotowe:** (do doprecyzowania)", "- **Gotowe:**\n  - [ ] AC1 — a failed webhook is retried")
+s = s.replace("- **Poza zakresem:** (do doprecyzowania)", "- **Poza zakresem:** admin UI")
+open(p, "w").write(s)
+PYSPEC
+  open_note analyst hard "Analyst"
+  B=$(mktemp)
+  echo "Anchor pinned." > "$B"
+  set_section "$(note analyst)" Feedback "$B"
+  OUT=$(advance researcher --note "anchor pinned")
+  printf '%s\n' "$OUT" | grep -q 'analyst → researcher: anchor pinned'
+  printf '%s\n' "$OUT" | grep -q '^Now: researcher — /spec-researcher'
+  printf '%s\n' "$OUT" | grep -q 'AC1 — a failed webhook is retried'
+
+  # a raw bump is drift: the engine refuses until the owner's reason is adopted
+  bump architect doing "skipped research" 2>"$ENGINE_TMP/bump.err"
+  grep -q 'use advance' "$ENGINE_TMP/bump.err"
+  OUT=$(advance developer || true)
+  printf '%s\n' "$OUT" | grep -q 'changed outside the engine'
+  OUT=$(spec_adopt --reason "owner skipped research" 2>&1 || true)
+  printf '%s\n' "$OUT" | grep -q 'engine now at architect/doing'
+
+  open_note architect hard "Architect"
+  set_section "$(note architect)" Feedback "$B"
+  OUT=$(advance developer 2>&1 || true)
+  printf '%s\n' "$OUT" | grep -q 'tasks_exist: no task files'
+  task_add "Feature file" S --proof tests/test_feature.py -- src/feature.txt >/dev/null
+  OUT=$(advance developer 2>&1 || true)
+  printf '%s\n' "$OUT" | grep -q '^  T1 (S) Feature file'
+
+  # developer → qa: every task done, and in step-by-step the owner's word for each
+  OUT=$(advance qa 2>&1 || true)
+  printf '%s\n' "$OUT" | grep -q 'tasks_done: T1 is todo'
+  task_set T1 doing >/dev/null
+  mkdir -p src
+  echo f > src/feature.txt
+  task_set T1 done "feature file" >/dev/null
+  OUT=$(advance qa 2>&1 || true)
+  printf '%s\n' "$OUT" | grep -q 'no owner checkpoint recorded for T1'
+  if approve T1 2>/dev/null; then echo "Expected approve without the owner's words to fail" >&2; exit 1; fi
+  approve T1 "ok, dalej" >/dev/null
+  # lint runs on the tree as it is: a finding blocks the move
+  python3 - "$CONFIG" <<'PYCFG'
+import json, sys
+cfg = json.load(open(sys.argv[1]))
+cfg["commands"]["lint"] = "test ! -f src/lint-bad.txt || { echo 'src/lint-bad.txt: unsorted imports'; exit 1; }"
+json.dump(cfg, open(sys.argv[1], "w"), indent=2)
+PYCFG
+  touch src/lint-bad.txt
+  OUT=$(advance qa 2>&1 || true)
+  printf '%s\n' "$OUT" | grep -q 'lint_green: `test ! -f src/lint-bad.txt'
+  printf '%s\n' "$OUT" | grep -q 'src/lint-bad.txt: unsorted imports'
+  rm src/lint-bad.txt
+  advance qa --quiet >/dev/null
+
+  # qa → done is measured: a verify run on this exact tree, every AC linked to a passing test
+  OUT=$(advance done || true)
+  printf '%s\n' "$OUT" | grep -q 'tests_green: no recorded verify run'
+  printf '%s\n' "$OUT" | grep -q 'AC1: no proof linked'
+  run_tests verify >/dev/null
+  if prove AC1 nonexistent 2>/dev/null; then echo "Expected an unknown test id to be refused" >&2; exit 1; fi
+  OUT=$(prove AC1 test_retry 2>&1 || true)
+  printf '%s\n' "$OUT" | grep -q 'AC1 ← tests.test_feature::test_retry'
+  echo extra > src/extra.txt
+  OUT=$(advance "done" --dry-run || true)
+  printf '%s\n' "$OUT" | grep -q 'the tree is now'
+  printf '%s\n' "$OUT" | grep -q 'passed on an older tree'
+  rm src/extra.txt
+  if advance developer >/dev/null; then echo "Expected a move back without --reason to be refused" >&2; exit 1; fi
+  advance "done" --quiet >/dev/null
+  grep -q '^  - \[x\] AC1 — a failed webhook is retried' "$SPEC"
+  grep -qx 'step: done' "$SPEC"
+
+  OUT=$(advance closed 2>&1 || true)
+  printf '%s\n' "$OUT" | grep -q 'has no ## Shipped'
+  printf '\n## Shipped\n\nsrc/feature.txt; verify green.\n' >> "$SPEC"
+  advance closed --quiet >/dev/null
+  grep -qx 'status: done' "$SPEC"
+  grep -A3 '^## Done' "$BOARD" | grep -qF "\`$ID\` Retry webhooks"
+  [ "$(grep -c '"type":"advance"' "$TDIR/transitions.jsonl")" -eq 6 ]
+  grep -q '"kind":"verify"' "$(telemetry_dir)/runs.jsonl"
+  rm -f "$B"
 )
 
 echo "flow.test.sh: all checks passed"

@@ -31,9 +31,9 @@ Finds or opens a spec in `.spec-flow/`, resolves its active actor from files (`n
    - No ID and no title: calls `resolve_spec` (the open ticket on current branch).
    - New brief/title: classify `level` (`references/levels.md` — routine routes/queues stay `medium` under `pragmatic` rigor!) and open via `/spec-new`.
 
-3. **Detect next actor (`next_actor`):**
+3. **Detect next actor (`next_actor`, then `spec_status` for what the next move still needs):**
    - Print a 1-line header: `<ID> | spec-flow <spec_version> | level=<LEVEL> | rigor=<RIGOR> | build=<BUILD_MODE> | next=<NEXT>` plus the **Goal Anchor** summary, and repeat any version warning from `resolve_spec` to the owner.
-   - If `$SPEC` has `status: blocked` and either `brief_answers` prints answers, a finished `brief_wait` task returned them, or the user's message answers the questions or checkpoint (including pasted answers from `brief.html`), record the answers into `## Clarify` / `summary.md` (`## Decisions`), run `brief_answers --consume`, log *clarify answered*, `bump $STEP doing "answered"`, and continue!
+   - If `$SPEC` has `status: blocked` and either `brief_answers` prints answers, a finished `brief_wait` task returned them, or the user's message answers the questions or checkpoint (including pasted answers from `brief.html`), record the answers into `## Clarify` / `summary.md` (`## Decisions`), run `brief_answers --consume`, log *clarify answered*, `advance $STEP` (resumes from blocked and prints the brief), and continue!
 
 4. **Execute the actor:**
    - Follow `/spec-$NEXT` using `resolve_model <role> auto "$LEVEL" env`.

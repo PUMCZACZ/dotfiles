@@ -265,9 +265,12 @@ _update_fm_field() { # $1 = file, $2 = key, $3 = value, $4 = insert_before_key (
   mv "$tmp" "$file"
 }
 
-bump() { # $1 = step, $2 = spec_status, $3 = log line
+bump() { # $1 = step, $2 = spec_status, $3 = log line — raw write, no checks: actors use `advance`
   local tmp sum_file
   [ -n "${SPEC:-}" ] && [ -f "$SPEC" ] || { echo "bump: no active SPEC" >&2; return 1; }
+  if [ -z "${SPEC_FLOW_ENGINE:-}" ] && [ -f "$TDIR/transitions.jsonl" ]; then
+    echo "bump: writes the state past the engine; use advance <state> (the next advance refuses until adopt)" >&2
+  fi
   _update_fm_field "$SPEC" "step" "$1"
   _update_fm_field "$SPEC" "status" "$2"
   _update_fm_field "$SPEC" "updated" "$TODAY"
@@ -535,6 +538,8 @@ run_tests() { # $1 = single|verify (default verify), $2 = filter appended to com
       ;;
   esac
   (cd "$REPO" && eval "$cmd") || rc=$?
+  _specflow record-run --kind "$kind" --tree "$tree" --rc "$rc" --ticket "${ID:-}" 2>/dev/null \
+    || echo "telemetry: specflow binary missing; the run is not recorded for the gate" >&2
   if [ -n "$report" ] && [ -s "$report" ]; then
     _flow_tests observe "$report" --tree "$tree" --repo "$REPO" --tdir "${TDIR:-}" --ticket "${ID:-}" || true
   else
@@ -547,6 +552,34 @@ run_tests() { # $1 = single|verify (default verify), $2 = filter appended to com
 test_catch() { local step="$1"; shift; _flow_tests catch "$@" --ticket "${ID:-}" --step "$step"; }  # manual: $1 = step, rest = test ids
 test_flaky() { _flow_tests flaky "$@" --ticket "${ID:-}"; }
 test_rank() { _flow_tests rank "$@"; }
+
+# --- engine: the specflow binary guards every move ----------------------------
+
+specflow_bin() {
+  local bin="${SPECFLOW_BIN:-}"
+  [ -n "$bin" ] && [ -x "$bin" ] || bin="$SKILL_DIR/bin/specflow"
+  [ -x "$bin" ] || bin=$(command -v specflow 2>/dev/null || true)
+  [ -n "$bin" ] && [ -x "$bin" ] || { echo "specflow binary not found (install spec-flow, or set SPECFLOW_BIN)" >&2; return 127; }
+  printf '%s\n' "$bin"
+}
+
+_specflow() {
+  local bin
+  bin=$(specflow_bin) || return 127
+  if [ -n "${SPEC:-}" ] && [ -f "$SPEC" ]; then
+    SPEC_FLOW_SCRIPT="$SKILL_DIR/scripts/flow.sh" SPEC_FLOW_DIR="$SPEC_DIR" "$bin" --repo "$REPO" --spec "$SPEC" "$@"
+  else
+    SPEC_FLOW_SCRIPT="$SKILL_DIR/scripts/flow.sh" SPEC_FLOW_DIR="$SPEC_DIR" "$bin" --repo "$REPO" "$@"
+  fi
+}
+
+advance() { _specflow advance "$@"; }        # $1 = state [--dry-run] [--note T] [--reason T]; exit 1 = refused, nothing moved
+spec_status() { _specflow status "$@"; }     # state, approvals, what each next move still needs
+spec_prompt() { _specflow prompt "$@"; }     # just-in-time brief for the current state
+spec_block() { _specflow block "$@"; }       # $@ = reason: park at the current state
+spec_adopt() { _specflow adopt "$@"; }       # --reason T: accept a state changed outside the engine
+approve() { _specflow approve "$@"; }        # $1 = gate, rest = the owner's words (never approve for the owner)
+prove() { _specflow prove "$@"; }            # $1 = AC<n>, rest = test ids; no args = every criterion and its proof
 
 # --- ticket lifecycle & resolution -------------------------------------------
 

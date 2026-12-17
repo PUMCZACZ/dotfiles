@@ -9,9 +9,9 @@ Actor 1, the **analyst** (`medium` and `high`; skipped at `light` where Architec
 Model tier: `resolve_model analyst auto "$LEVEL" env` (`fast` at `medium`, `balanced` at `high`).
 
 ## Session
-1. Source `flow.sh`, run `resolve_spec "$1"`, `open_note analyst hard "Analyst — why"`, `bump analyst doing "analyst started"`.
+1. Source `flow.sh`, run `resolve_spec "$1"`, `open_note analyst hard "Analyst — why"`, `advance analyst` (enters the ticket or resumes it and prints the brief for this step).
 2. Follow the **Brief** below.
-3. After Feedback: `bump researcher doing "analyst done: <one line>"`. At `medium`, continue straight to `/spec-researcher $ID` in the same run.
+3. After Feedback: `advance researcher --note "<one line>"`. If `advance` refuses, it prints each failed check with its `Fix:`; do those and run it again. Never move a ticket with `bump`. At `medium`, continue straight to `/spec-researcher $ID` in the same run.
 
 ## Brief
 Your sole job is to lock down the **Goal Anchor (North Star)** cleanly and concisely—do NOT design implementation or flood the owner with technical questions.
@@ -19,7 +19,7 @@ Your sole job is to lock down the **Goal Anchor (North Star)** cleanly and conci
 ### Work
 In `notes/01-analyst.md` (`## Work`), answer in plain product terms:
 1. **Cel (1 sentence):** What problem is solved and for whom?
-2. **Gotowe (2–4 observable lines):** Concrete behaviors a user or test can observe.
+2. **Gotowe (2–4 acceptance criteria):** Concrete behaviors a user or test can observe, one line each under `**Gotowe:**` in `## Goal Anchor`, numbered so the gate can prove them: `  - [ ] AC1 — <behaviour>` (`references/workflow.md`).
 3. **Poza zakresem (Out of scope):** Explicit exclusions so later steps do not creep.
 4. **Level check:** Confirm `light` / `medium` / `high` against genuine tripwires (`references/levels.md`). Routine routes/queues stay `medium` under `pragmatic` rigor.
 

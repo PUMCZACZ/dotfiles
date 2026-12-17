@@ -9,9 +9,9 @@ Actor 2, the **researcher** (`medium` and `high`).
 Model tier: **always `fast`** (`resolve_model researcher auto "$LEVEL" env` — e.g., `flash` in Antigravity, `haiku` in Claude Code) so codebase exploration is quick and cheap.
 
 ## Session
-1. Source `flow.sh`, run `resolve_spec "$1"`, `open_note researcher hard "Researcher — what"`, `bump researcher doing "researcher started"`.
+1. Source `flow.sh`, run `resolve_spec "$1"`, `open_note researcher hard "Researcher — what"`, `advance researcher`.
 2. Follow the **Brief** below (delegate to a `fast` subagent when running in `subagents` mode).
-3. After Feedback: `bump architect doing "researcher done: <one line>"`.
+3. After Feedback: `advance architect --note "<one line>"`. If `advance` refuses, it prints each failed check with its `Fix:`; do those and run it again. Never move a ticket with `bump`.
 
 ## Brief
 You are the researcher. Report **facts only** with `path:line` citations. Do not propose options or redesigns.

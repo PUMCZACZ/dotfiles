@@ -6,7 +6,7 @@ Clarify is designed for **fast owner understanding and visual clarity**, not wal
 
 Every spec opens with `## Goal Anchor` in `spec.md` and at the top of `brief.html`:
 - **Cel:** 1 clear sentence explaining what problem we solve and why.
-- **Gotowe:** 2–4 observable product behaviors that prove it works.
+- **Gotowe:** 2–4 observable product behaviors that prove it works, as `AC1…` lines in `spec.md` (`references/workflow.md`).
 - **Poza zakresem:** explicit exclusions so scope cannot creep.
 
 If a proposed question or code change drifts from the Goal Anchor, stop and verify with the owner.

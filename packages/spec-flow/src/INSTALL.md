@@ -24,6 +24,8 @@ This builds `#spec-flow` and links:
 - `~/.agents/skills/spec-flow` and all 11 `~/.agents/skills/spec*` skills (Antigravity / Pi / Codex)
 - `~/.claude/skills/spec-flow` and `~/.claude/commands/spec*.md` (Claude Code)
 
+The package also builds the transition engine `specflow` from `packages/spec-flow/engine/` (Go): it ships as `skill/bin/specflow`, where `flow.sh` finds it, and on `PATH` through the profile. Without Nix: `cd packages/spec-flow/engine && go build -o ~/.local/bin/specflow .` (or point `SPECFLOW_BIN` at it).
+
 ## 3. Updating (every machine)
 
 The installed version is in `~/.agents/skills/spec-flow/VERSION`; what changed is in `CHANGELOG.md` next to it.
@@ -40,7 +42,7 @@ Then, in each repo that already has `.spec-flow/`:
 
 or by hand: `spec_upgrade` (dry run), `spec_upgrade --apply`. A repo whose workspace was upgraded on a newer machine refuses an older skill (`resolve_spec` fails with the update command), so an outdated agent cannot half-use features it does not know.
 
-**Releasing a change:** bump `packages/spec-flow/src/VERSION` (semver, see `CHANGELOG.md`), add its `## <version>` section to `CHANGELOG.md` (the Nix build fails without it), and when the workspace format changes add a migration to `scripts/upgrade.py` `MIGRATIONS` with a test in `flow.test.sh`.
+**Releasing a change:** bump `packages/spec-flow/src/VERSION` (semver, see `CHANGELOG.md`), add its `## <version>` section to `CHANGELOG.md` (the Nix build fails without it), run `go test ./...` in `packages/spec-flow/engine` when the engine changed (the Nix build runs it too; a dependency change needs a new `vendorHash` in `default.nix`), and when the workspace format changes add a migration to `scripts/upgrade.py` `MIGRATIONS` with a test in `flow.test.sh`.
 
 ## 4. Global Model Routing Override (Optional)
 

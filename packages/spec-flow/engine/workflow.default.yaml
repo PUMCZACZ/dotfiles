@@ -1,0 +1,192 @@
+# spec-flow workflow: the contract the `specflow` engine enforces.
+#
+# A ticket is always in one state. `new` is a ticket nobody started yet (status todo), `closed`
+# is a finished one (step done, status done); every other state is the `step:` in spec.md.
+# Agents move a ticket only with `specflow advance <state>` (flow.sh: `advance`). The engine
+# runs the transition's `requires` checks; when one fails nothing changes and the agent gets
+# each failure with the command that fixes it, plus `on_fail`. When all pass it applies
+# `will`, logs the move and prints the prompt of the state it entered.
+#
+# Copy this file to .spec-flow/workflow.yaml (`specflow workflow init`) to change it for one
+# repo; `specflow workflow lint` validates it. The repo file replaces this one entirely.
+#
+# Checks (`specflow workflow checks` lists them with their arguments):
+#   section_filled        a section of spec.md / summary.md / an actor note has text and no
+#                         "(do doprecyzowania)" placeholder      (file: spec|summary|note:<actor>, section)
+#   acceptance_criteria   `## Goal Anchor` lists AC lines: "  - [ ] AC1 — <observable>"
+#   tasks_exist           at least one task file in tasks/
+#   tasks_done            every task is done (no tasks: no unticked box in ## Plan)
+#   tasks_approved        every done task has an owner approval with its id (specflow approve T1)
+#   questions_tracked     every open ledger question of this ticket is a `waits:` of some task
+#   no_open_questions     no open ledger question of this ticket
+#   brief_answered        a brief with decision cards has its answers recorded (answers.applied.md)
+#   tests_green           the last `run_tests verify` ran on the current tree and exited 0
+#   lint_green            commands.lint exits 0 on the tree as it is (passes when none is set)
+#   criteria_proven       every AC has a proof: a linked test that passed on the current tree,
+#                         or an owner approval named after it (specflow prove AC1 --test <id>)
+#   owner_gates           every gatePlaces entry with ownerStart has an approval "gate:<name>"
+#   approval              an owner approval exists                 (gate)
+#   flow                  a flow.sh function exits 0                (run, e.g. task_lint)
+#   command               a shell command exits 0 in the repo       (run)
+# Any check takes `when:` (level / rigor / buildMode / mode: a value or a list) and
+# `or_approval: <gate>` (an owner approval that stands in for it, recorded with its words).
+#
+# Actions in `will`: tick_criteria (ticks the AC boxes that are proven), inject_prompt (text),
+# append_section (file, section, body: added once).
+
+version: 1
+
+states:
+  - name: new
+    prompt: |
+      Ticket opened, nobody started it. Enter it at the actor its level needs:
+      analyst (medium/high), architect (light change), developer (fix with a 1-task Plan).
+
+  - name: analyst
+    command: /spec-analyst
+    prompt: |
+      Pin the Goal Anchor in product terms: Cel (1 sentence), Gotowe as AC lines
+      ("  - [ ] AC1 — <behaviour a user or a test can observe>", 2–4 of them), Poza zakresem.
+      Do not design. Write ## Feedback in notes/01-analyst.md, then advance researcher.
+
+  - name: researcher
+    command: /spec-researcher
+    prompt: |
+      Map the code the Goal Anchor touches: start from the feature map, cite path:line, trace
+      real entry-to-handler call paths (reachability). No design. Write ## Feedback in
+      notes/02-researcher.md, then advance architect.
+
+  - name: architect
+    command: /spec-architect
+    prompt: |
+      Design the Code Shape (1 responsibility per class) and write every step as a task
+      (task_add, then task_lint). Real choices go to brief.json → render_brief → brief_wait;
+      routine ones to the ledger. Write ## Feedback in notes/03-architect.md, then advance developer.
+
+  - name: developer
+    command: /spec-developer
+    prompt: |
+      Build one ready task at a time (task_ready → task_set T<n> doing → task file is your brief).
+      Prove it with its test (red first) through run_tests; run rules_check on its files.
+      step-by-step: stop at the Owner Code Checkpoint after each task and record the owner's go
+      with `approve T<n> "<their words>"`. Link each AC to the test that proves it (prove).
+      When every task is done, advance qa.
+
+  - name: qa
+    command: /spec-qa
+    prompt: |
+      Run the gate on the current tree: run_tests verify, commands.lint, rules_check.
+      Record real output in the Gate table. Green: advance done. Red: advance developer --reason "gate red: <what>".
+
+  - name: done
+    command: /spec-close
+    prompt: |
+      Gate is green. Close with /spec-close: ADR only for expensive-to-reverse decisions,
+      feature map, ## Shipped, decision_review, then advance closed.
+
+  - name: closed
+    prompt: |
+      Ticket closed. Run /spec-postmortem if the level or the friction calls for it.
+
+# Moving to an earlier state (qa → developer, developer → architect …) is always allowed,
+# but needs --reason; it is logged and the reason is shown to the next actor.
+back:
+  requires_reason: true
+
+transitions:
+  # --- entry ----------------------------------------------------------------
+  - from: new
+    to: analyst
+
+  - from: new
+    to: architect
+    requires:
+      - check: approval
+        gate: entry-light
+        when: { level: [medium, high] }
+
+  - from: new
+    to: developer
+    requires:
+      - check: acceptance_criteria
+      - check: section_filled
+        file: spec
+        section: Plan
+    on_fail: |
+      A fix enters at developer only with its Goal Anchor (an AC for the symptom) and a
+      1-task ## Plan written into spec.md.
+
+  # --- the actor chain --------------------------------------------------------
+  - from: analyst
+    to: researcher
+    requires:
+      - check: section_filled
+        file: spec
+        section: Goal Anchor
+      - check: acceptance_criteria
+      - check: section_filled
+        file: note:analyst
+        section: Feedback
+
+  - from: researcher
+    to: architect
+    requires:
+      - check: section_filled
+        file: note:researcher
+        section: Feedback
+
+  - from: architect
+    to: developer
+    requires:
+      - check: acceptance_criteria
+      - check: tasks_exist
+      - check: flow
+        run: task_lint
+      - check: brief_answered
+      - check: questions_tracked
+      - check: section_filled
+        file: note:architect
+        section: Feedback
+    on_fail: |
+      Nothing is built before the plan holds: tasks written and linted, the owner's brief
+      answers recorded, every open question parked on the task that waits for it.
+
+  - from: developer
+    to: qa
+    requires:
+      - check: tasks_done
+      - check: tasks_approved
+        when: { buildMode: step-by-step }
+      - check: lint_green
+      - check: flow
+        run: rules_check
+    on_fail: |
+      QA starts only when every task is done and the owner saw each step (step-by-step).
+      Finish or block the open task; do not tick tasks you did not build.
+
+  - from: qa
+    to: done
+    requires:
+      - check: tests_green
+        or_approval: tests
+      - check: lint_green
+      - check: flow
+        run: rules_check
+      - check: criteria_proven
+      - check: owner_gates
+      - check: no_open_questions
+    will:
+      - action: tick_criteria
+    on_fail: |
+      The gate is measured, not declared: run `run_tests verify` on the tree you hand over and
+      link every AC to its proof. If the gate is red, advance developer --reason "gate red: …".
+
+  # The tree may change at close (an ADR), so the gate is not re-run here: qa → done proved it.
+  - from: done
+    to: closed
+    requires:
+      - check: section_filled
+        file: spec
+        section: Shipped
+    on_fail: |
+      Write a short ## Shipped section in spec.md (files touched, verification results, ADR link).

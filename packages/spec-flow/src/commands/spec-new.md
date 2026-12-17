@@ -26,7 +26,7 @@ Scaffolds a new ticket in `<repo>/.spec-flow/tickets/<ID>-<slug>/` (initializing
    - Call `open_ticket "$TITLE" "$REQ_ID" "$LEVEL" "$RIGOR" "$BUILD_MODE" "$MODE"` and `resolve_spec "$ID"`.
    - If the user set `level` explicitly, log `set_level "$LEVEL" "owner: $LEVEL"`; otherwise `set_level "$LEVEL" "spec: classified from brief"`.
 4. **Route entry actor:**
-   - `change` at `light`: enters at Architect (planner): `bump architect doing "light: entered as planner"`.
-   - `change` at `medium`/`high`: enters at Analyst: `bump analyst doing "opened at analyst"`.
-   - `fix`: writes a 1-task `## Plan` (`fix: <symptom>`) and 1 gate row directly into `spec.md`, updates `## Goal Anchor`, and enters at Developer: `bump developer doing "fix: entered at developer"`.
+   - `change` at `light`: enters at Architect (planner): `advance architect --note "light: entered as planner"`.
+   - `change` at `medium`/`high`: enters at Analyst: `advance analyst`.
+   - `fix`: writes a 1-task `## Plan` (`fix: <symptom>`) and 1 gate row directly into `spec.md`, updates `## Goal Anchor` with `  - [ ] AC1 — <the symptom no longer happens>`, and enters at Developer: `advance developer --note "fix"`.
 5. **Confirm:** Print `<ID> — <TITLE>`, path to `$TDIR/spec.md`, active `level`/`rigor`/`buildMode`, and branch `$BRANCH`.
